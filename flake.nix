@@ -1,0 +1,137 @@
+{
+  description = "Personal Nix packages (KaiT2en CachyOS BORE v4 kernel/modules/apps, Paseo Bun AOT, KWin/GTK3 helpers)";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    # Reserved for future stable server hosts (updated independently from unstable)
+    # nixpkgs-stable.url = "github:NixOS/nixpkgs/nixos-26.11";
+
+    kait2en = {
+      url = "github:LukeChannings/KaiT2en-NixOS";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    nix-cachyos-kernel = {
+      url = "github:xddxdd/nix-cachyos-kernel/release";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    nix-bun = {
+      url = "github:ryoppippi/nix-bun";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    paseo-src = {
+      # Automatically kept in sync with maci0/paseo-bun's `paseo` submodule via scripts/update-paseo-bun.sh
+      url = "github:maci0/paseo/f137170c1949c4652e3eaca3d729f58cabfddd8d";
+      flake = false;
+    };
+
+    vala-panel-appmenu = {
+      url = "github:rilian-la-te/vala-panel-appmenu/26.11.1";
+      flake = false;
+    };
+
+    macsimize6 = {
+      url = "github:Ubiquitine/MACsimize6/v0.9.0";
+      flake = false;
+    };
+  };
+
+  outputs =
+    {
+      self,
+      nixpkgs,
+      kait2en,
+      nix-cachyos-kernel,
+      nix-bun,
+      paseo-src,
+      vala-panel-appmenu,
+      macsimize6,
+    }@inputs:
+    let
+      supportedSystems = [
+        "x86_64-linux"
+        "aarch64-linux"
+        "aarch64-darwin"
+      ];
+      forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
+
+      pkgsFor =
+        system:
+        import nixpkgs {
+          inherit system;
+          config.allowUnfree = true;
+        };
+
+      mkSystemOutputs =
+        system:
+        let
+          pkgs = pkgsFor system;
+          isLinux = pkgs.stdenv.hostPlatform.isLinux;
+          isX86Linux = system == "x86_64-linux";
+
+          paseo-bun = pkgs.callPackage ./pkgs/paseo-bun {
+            src = paseo-src;
+            bun = nix-bun.packages.${system}.canary;
+          };
+
+          linuxPackages = nixpkgs.lib.optionalAttrs isLinux {
+            appmenu-gtk3-module = pkgs.callPackage ./pkgs/appmenu-gtk3-module.nix {
+              src = vala-panel-appmenu;
+            };
+            macsimize6 = pkgs.callPackage ./pkgs/macsimize6.nix {
+              src = macsimize6;
+            };
+          };
+
+          kait2enSet =
+            if isX86Linux then
+              import ./pkgs/kait2en {
+                inherit pkgs inputs;
+              }
+            else
+              { };
+
+          t2Packages = nixpkgs.lib.optionalAttrs isX86Linux {
+            kait2en-kernel = kait2enSet.kernel;
+            kait2en-kernel-modules = kait2enSet.kernelModulesBundle;
+            kait2en-apps = kait2enSet.appsBundle;
+            iio-sensor-proxy-t2 = pkgs.callPackage ./pkgs/iio-sensor-proxy-t2.nix { };
+          };
+        in
+        {
+          packages = {
+            inherit paseo-bun;
+          }
+          // linuxPackages
+          // t2Packages;
+
+          legacyPackages = nixpkgs.lib.optionalAttrs isX86Linux {
+            kait2en = kait2enSet;
+          };
+        };
+
+      perSystem = forAllSystems mkSystemOutputs;
+    in
+    {
+      packages = forAllSystems (system: perSystem.${system}.packages);
+      legacyPackages = forAllSystems (system: perSystem.${system}.legacyPackages);
+
+      lib = {
+        x86_64-linux = {
+          kait2enKernel = perSystem.x86_64-linux.legacyPackages.kait2en.kernel;
+          kait2enKernelPackages = perSystem.x86_64-linux.legacyPackages.kait2en.kernelPackages;
+        };
+      };
+
+      overlays.default = final: prev:
+        let
+          sys = final.stdenv.hostPlatform.system;
+        in
+        (self.packages.${sys} or { })
+        // nixpkgs.lib.optionalAttrs (sys == "x86_64-linux") {
+          kait2enCachyos = self.legacyPackages.x86_64-linux.kait2en;
+        };
+    };
+}
