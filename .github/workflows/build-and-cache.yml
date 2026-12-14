@@ -2,8 +2,8 @@ name: Daily Build & Cache
 
 on:
   schedule:
-    # Daily at 02:00 UTC (10:00 Asia/Shanghai)
-    - cron: "0 2 * * *"
+    # Daily at 04:23 UTC (12:23 Asia/Shanghai): off-peak global trough & off :00/:30 cron spikes
+    - cron: "23 4 * * *"
   workflow_dispatch:
     inputs:
       update_inputs:
@@ -282,7 +282,7 @@ jobs:
   build-aarch64-darwin:
     name: Build aarch64-darwin
     needs: [prepare]
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4

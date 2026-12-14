@@ -1,0 +1,69 @@
+name: Auto-Retry Cancelled Build Jobs
+
+on:
+  workflow_run:
+    workflows: ["Daily Build & Cache"]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  retry-cancelled:
+    name: Retry Cancelled/Timed-Out Jobs
+    # Cap retries at 2 automatic attempts (run_attempt 1 -> 2 -> 3)
+    if: >-
+      (github.event.workflow_run.conclusion == 'cancelled' || github.event.workflow_run.conclusion == 'failure') &&
+      github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check whether cancellation warrants auto-retry
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+
+          # Never retry a run superseded by a newer commit on the same branch
+          if [[ -n "$RUN_BRANCH" ]]; then
+            branch_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${RUN_BRANCH}" --jq '.object.sha' 2>/dev/null || true)"
+            if [[ -n "$branch_sha" && "$branch_sha" != "$RUN_SHA" ]]; then
+              echo "Skipping retry: run SHA ${RUN_SHA} is superseded by ${RUN_BRANCH} (${branch_sha})."
+              exit 0
+            fi
+          fi
+
+          jobs_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs?per_page=100")"
+          cancelled_count="$(echo "$jobs_json" | jq '[.jobs[] | select(.conclusion == "cancelled" or .conclusion == "timed_out")] | length')"
+          failed_count="$(echo "$jobs_json" | jq '[.jobs[] | select(.conclusion == "failure")] | length')"
+          succeeded_builders="$(echo "$jobs_json" | jq '[.jobs[] | select(.conclusion == "success" and (.name | startswith("Build ")))] | length')"
+
+          echo "Run ${RUN_ID} (attempt ${RUN_ATTEMPT}, event=${RUN_EVENT}): cancelled/timed_out=${cancelled_count}, failed=${failed_count}, succeeded_builders=${succeeded_builders}"
+
+          # Only auto-retry transient cancellations/timeouts, not genuine build failures
+          if [[ "$cancelled_count" -eq 0 || "$failed_count" -gt 0 ]]; then
+            echo "Skipping retry: no pure cancellation/timeout detected."
+            exit 0
+          fi
+
+          # Avoid resurrecting an immediate manual cancel on push/workflow_dispatch before builders finished
+          if [[ "$RUN_EVENT" != "schedule" && "$succeeded_builders" -eq 0 ]]; then
+            echo "Skipping retry: non-schedule run cancelled before any builder succeeded."
+            exit 0
+          fi
+
+          echo "Waiting 60s before retrying failed/cancelled jobs in run ${RUN_ID}..."
+          sleep 60
+
+          if gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/rerun-failed-jobs"; then
+            echo "Triggered rerun-failed-jobs for run ${RUN_ID}."
+          else
+            echo "rerun-failed-jobs unavailable for cancelled run; falling back to full rerun (cached slots skip with 0 egress)..."
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/rerun"
+            echo "Triggered full rerun for run ${RUN_ID}."
+          fi
