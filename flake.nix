@@ -125,6 +125,21 @@
         };
       };
 
+      # Ready-made NixOS module wiring KaiT2en to the cached CachyOS kernel + patched modules
+      nixosModules.kait2en-cachyos =
+        { lib, ... }:
+        let
+          k = self.legacyPackages.x86_64-linux.kait2en;
+        in
+        {
+          hardware.kait2en = {
+            kernelPackages = lib.mkDefault k.kernelPackages;
+            wireless.package = lib.mkDefault k.wireless;
+            thunderbolt.package = lib.mkDefault k.thunderbolt;
+            i915.package = lib.mkDefault k.i915;
+          };
+        };
+
       overlays.default = final: prev:
         let
           sys = final.stdenv.hostPlatform.system;

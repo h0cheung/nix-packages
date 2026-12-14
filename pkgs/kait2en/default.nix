@@ -24,16 +24,52 @@ let
     }
   );
 
+  # CachyOS kernels expose an unpacked patched directory as `kernel.src` (via applyPatches),
+  # whereas KaiT2en's runtime-patched modules assume a tarball and invoke `tar -xf "$src"`.
+  fixDirSrcUnpack =
+    paths: drv:
+    drv.overrideAttrs (old: {
+      unpackPhase = ''
+        runHook preUnpack
+        if [ -d "$src" ]; then
+          for rel in ${pkgs.lib.escapeShellArgs paths}; do
+            mkdir -p "$(dirname "$rel")"
+            cp -a "$src/$rel" "$rel"
+          done
+          chmod -R u+w .
+        else
+          ${old.unpackPhase}
+        fi
+        runHook postUnpack
+      '';
+    });
+
   # Runtime-patched in-tree modules used by MacBookPro16,2 / T2 profiles
-  wireless = pkgs.callPackage "${inputs.kait2en}/nix/pkgs/wireless" {
-    inherit kernel;
-  };
-  thunderbolt = pkgs.callPackage "${inputs.kait2en}/nix/pkgs/thunderbolt" {
-    inherit kernel;
-  };
-  i915 = pkgs.callPackage "${inputs.kait2en}/nix/pkgs/i915" {
-    inherit kernel;
-  };
+  wireless = fixDirSrcUnpack [
+    "drivers/net/wireless/broadcom/brcm80211/brcmfmac"
+    "drivers/net/wireless/broadcom/brcm80211/brcmutil"
+    "drivers/net/wireless/broadcom/brcm80211/include"
+    "drivers/bluetooth"
+  ] (
+    pkgs.callPackage "${inputs.kait2en}/nix/pkgs/wireless" {
+      inherit kernel;
+    }
+  );
+  thunderbolt = fixDirSrcUnpack [
+    "drivers/thunderbolt"
+  ] (
+    pkgs.callPackage "${inputs.kait2en}/nix/pkgs/thunderbolt" {
+      inherit kernel;
+    }
+  );
+  i915 = fixDirSrcUnpack [
+    "drivers/gpu/drm"
+    "drivers/platform/x86/intel_ips.h"
+  ] (
+    pkgs.callPackage "${inputs.kait2en}/nix/pkgs/i915" {
+      inherit kernel;
+    }
+  );
   apfs = kernelPackages.apfs;
 
   allModules = coreModules // {
@@ -51,8 +87,14 @@ let
     paths = builtins.attrValues allModules;
   };
 
-  # Userspace T2 apps, services, and audio DSP stack (ALSA UCM2 + PipeWire filter chains)
-  apps = onlyDrvs (pkgs.callPackage "${inputs.kait2en}/apps" { });
+  # Userspace T2 apps, services, and audio DSP stack (ALSA UCM2 + PipeWire filter chains).
+  # Exclude AMD dGPU-only apps (t2-dgpu-control, t2-hybrid-gpu-control): MBP 16,2 is Intel iGPU-only,
+  # and t2-hybrid-gpu-control builds a UEFI preboot Rust std image via IFD that leaks cargo vendor dirs.
+  allApps = onlyDrvs (pkgs.callPackage "${inputs.kait2en}/apps" { });
+  apps = builtins.removeAttrs allApps [
+    "t2-dgpu-control"
+    "t2-hybrid-gpu-control"
+  ];
   ucmConf = pkgs.callPackage "${inputs.kait2en}/nix/pkgs/t2bce_audio-alsa-ucm-conf" { };
 
   appsBundle = pkgs.symlinkJoin {

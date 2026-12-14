@@ -3,6 +3,8 @@ set -euo pipefail
 
 # Push Nix store paths to https://nix.h0cheung.de with:
 #   - Concurrent per-path upstream cache deduplication (default: cache.nixos.org; supports space-separated URLs)
+#   - Seeds genuine upstream .narinfo metadata into the staging export dir during `nix copy --no-recursive`
+#     so reference validation succeeds without re-compressing or uploading upstream dependencies
 #   - Optional local signing via NIX_SIGNING_KEY / NIX_SIGNING_KEY_FILE
 #   - Automatic 16 MiB chunked multipart upload over HTTP/1.1 (Cloudflare 100 MB & HTTP/2 RST_STREAM safe)
 #   - Per-slot generation registration for generational retention GC
@@ -78,6 +80,10 @@ done
 CLOSURE_FILE="$TMPDIR_WORK/closure.txt"
 ROOTS_FILE="$TMPDIR_WORK/roots.txt"
 UPLOAD_LIST_FILE="$TMPDIR_WORK/upload-paths.txt"
+SEEDED_NARINFOS_FILE="$TMPDIR_WORK/seeded-narinfos.txt"
+EXPORT_DIR="$TMPDIR_WORK/export"
+mkdir -p "$EXPORT_DIR"
+: > "$SEEDED_NARINFOS_FILE"
 
 nix path-info -r "${ROOT_PATHS[@]}" > "$CLOSURE_FILE"
 printf '%s\n' "${ROOT_PATHS[@]}" > "$ROOTS_FILE"
@@ -85,11 +91,19 @@ CLOSURE_COUNT="$(wc -l < "$CLOSURE_FILE" | tr -d '[:space:]')"
 echo "[push] Slot=${SLOT}, roots=${#ROOT_PATHS[@]}, full runtime closure=${CLOSURE_COUNT} paths"
 
 # Filter out non-root runtime dependencies already available on upstream binary caches.
-# Note: `nix path-info --store <url> <paths...>` aborts on the first missing path and outputs
-# nothing, so we probe each <hash>.narinfo concurrently with lightweight HTTP HEAD requests.
+# For each upstream-cached dependency, seed its genuine .narinfo into $EXPORT_DIR so that
+# `nix copy --no-recursive` passes local binary cache reference checks without re-compressing
+# upstream dependencies; seeded .narinfo files are removed right after export before uploading.
 if [[ -n "$UPSTREAM_CACHES" && "$UPSTREAM_CACHES" != "none" ]]; then
   echo "[push] Probing upstream cache(s) (${UPSTREAM_CACHES})..."
-  "$PYTHON_BIN" - "$CLOSURE_FILE" "$ROOTS_FILE" "$UPLOAD_LIST_FILE" "$UPSTREAM_CACHES" <<'PY'
+  "$PYTHON_BIN" - \
+    "$CLOSURE_FILE" \
+    "$ROOTS_FILE" \
+    "$UPLOAD_LIST_FILE" \
+    "$SEEDED_NARINFOS_FILE" \
+    "$EXPORT_DIR" \
+    "$UPSTREAM_CACHES" <<'PY'
+from __future__ import annotations
 import concurrent.futures
 import pathlib
 import subprocess
@@ -98,45 +112,45 @@ import sys
 closure_file = pathlib.Path(sys.argv[1])
 roots_file = pathlib.Path(sys.argv[2])
 out_file = pathlib.Path(sys.argv[3])
-upstreams = [u.rstrip("/") for u in sys.argv[4].split() if u.strip() and u.strip() != "none"]
+seeded_file = pathlib.Path(sys.argv[4])
+export_dir = pathlib.Path(sys.argv[5])
+upstreams = [u.rstrip("/") for u in sys.argv[6].split() if u.strip() and u.strip() != "none"]
 
 roots = {line.strip() for line in roots_file.read_text(encoding="utf-8").splitlines() if line.strip()}
 closure = [line.strip() for line in closure_file.read_text(encoding="utf-8").splitlines() if line.strip()]
 non_roots = [p for p in closure if p not in roots]
 
 
-def is_cached_upstream(store_path: str) -> bool:
+def fetch_upstream_narinfo(store_path: str) -> tuple[str, str | None]:
     base = store_path.removeprefix("/nix/store/")
     store_hash = base[:32]
     for base_url in upstreams:
         res = subprocess.run(
             [
-                "curl", "-sS", "-o", "/dev/null", "-w", "%{http_code}",
+                "curl", "-fsS",
                 "--connect-timeout", "10", "--max-time", "15",
-                "-I", f"{base_url}/{store_hash}.narinfo",
+                f"{base_url}/{store_hash}.narinfo",
             ],
             capture_output=True,
-            text=True,
         )
-        if res.returncode == 0 and res.stdout.strip() == "200":
-            return True
-    return False
+        if res.returncode == 0 and b"StorePath:" in res.stdout:
+            (export_dir / f"{store_hash}.narinfo").write_bytes(res.stdout)
+            return store_path, f"{store_hash}.narinfo"
+    return store_path, None
 
 
 cached_non_roots = set()
+seeded_names = []
 if non_roots and upstreams:
     with concurrent.futures.ThreadPoolExecutor(max_workers=16) as pool:
-        future_map = {pool.submit(is_cached_upstream, p): p for p in non_roots}
-        for fut in concurrent.futures.as_completed(future_map):
-            p = future_map[fut]
-            try:
-                if fut.result():
-                    cached_non_roots.add(p)
-            except Exception:
-                pass
+        for p, narinfo_name in pool.map(fetch_upstream_narinfo, non_roots):
+            if narinfo_name is not None:
+                cached_non_roots.add(p)
+                seeded_names.append(narinfo_name)
 
 upload_paths = [p for p in closure if p in roots or p not in cached_non_roots]
 out_file.write_text("\n".join(upload_paths) + ("\n" if upload_paths else ""), encoding="utf-8")
+seeded_file.write_text("\n".join(seeded_names) + ("\n" if seeded_names else ""), encoding="utf-8")
 print(
     f"[push] Upstream dedup: skipped {len(cached_non_roots)}/{len(non_roots)} non-root deps; "
     f"selected {len(upload_paths)} path(s) to export",
@@ -158,15 +172,18 @@ if [[ "${#UPLOAD_PATHS[@]}" -eq 0 ]]; then
 fi
 
 echo "[push] Exporting ${#UPLOAD_PATHS[@]} path(s) (compression=${COMPRESSION})..."
-EXPORT_DIR="$TMPDIR_WORK/export"
-mkdir -p "$EXPORT_DIR"
 DEST_URI="file://${EXPORT_DIR}?compression=${COMPRESSION}"
 if [[ -n "$SIGN_KEY_FILE" ]]; then
   DEST_URI="${DEST_URI}&secret-key=${SIGN_KEY_FILE}"
 fi
 
-# Export without recursing into upstream-filtered dependencies
+# Export only selected paths (seeded upstream .narinfo files satisfy BinaryCacheStore reference checks)
 nix copy --no-recursive --no-check-sigs --to "$DEST_URI" "${UPLOAD_PATHS[@]}"
+
+# Remove seeded upstream .narinfo files so ONLY our exported paths are uploaded
+while IFS= read -r seeded; do
+  [[ -n "$seeded" ]] && rm -f "${EXPORT_DIR}/${seeded}"
+done < "$SEEDED_NARINFOS_FILE"
 
 "$PYTHON_BIN" - \
   "$EXPORT_DIR" \
@@ -178,6 +195,7 @@ nix copy --no-recursive --no-check-sigs --to "$DEST_URI" "${UPLOAD_PATHS[@]}"
   "${NIX_CACHE_INSECURE:-0}" \
   "${NIX_CACHE_CURL_RESOLVE:-}" \
   "${ROOT_HASHES[@]}" <<'PY'
+from __future__ import annotations
 import hashlib
 import json
 import os

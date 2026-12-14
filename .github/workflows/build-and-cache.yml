@@ -53,9 +53,10 @@ jobs:
           sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
           chmod 600 /etc/nix-cache.netrc
 
-      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: cachix/install-nix-action@v31
         with:
-          extra-conf: |
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
             experimental-features = nix-command flakes
             netrc-file = /etc/nix-cache.netrc
             extra-substituters = https://nix.h0cheung.de
@@ -106,9 +107,10 @@ jobs:
           sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
           chmod 600 /etc/nix-cache.netrc
 
-      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: cachix/install-nix-action@v31
         with:
-          extra-conf: |
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
             experimental-features = nix-command flakes
             netrc-file = /etc/nix-cache.netrc
             extra-substituters = https://nix.h0cheung.de ${{ env.LANTIAN_CACHE_URL }}
@@ -164,9 +166,10 @@ jobs:
           sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
           chmod 600 /etc/nix-cache.netrc
 
-      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: cachix/install-nix-action@v31
         with:
-          extra-conf: |
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
             experimental-features = nix-command flakes
             netrc-file = /etc/nix-cache.netrc
             extra-substituters = https://nix.h0cheung.de
@@ -211,9 +214,10 @@ jobs:
           sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
           chmod 600 /etc/nix-cache.netrc
 
-      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: cachix/install-nix-action@v31
         with:
-          extra-conf: |
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
             experimental-features = nix-command flakes
             netrc-file = /etc/nix-cache.netrc
             extra-substituters = https://nix.h0cheung.de
@@ -254,9 +258,10 @@ jobs:
           sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
           chmod 600 /etc/nix-cache.netrc
 
-      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: cachix/install-nix-action@v31
         with:
-          extra-conf: |
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
             experimental-features = nix-command flakes
             netrc-file = /etc/nix-cache.netrc
             extra-substituters = https://nix.h0cheung.de
@@ -294,9 +299,10 @@ jobs:
           sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
           chmod 600 /etc/nix-cache.netrc
 
-      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: cachix/install-nix-action@v31
         with:
-          extra-conf: |
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
             experimental-features = nix-command flakes
             netrc-file = /etc/nix-cache.netrc
             extra-substituters = https://nix.h0cheung.de

@@ -32,8 +32,10 @@ inputs = {
 };
 ```
 
-Override KaiT2en's kernel with the cached CachyOS BORE v4 kernel:
+Override KaiT2en's kernel and runtime-patched modules with the cached CachyOS BORE v4 stack:
 
 ```nix
-hardware.kait2en.kernelPackages = inputs.nix-packages.lib.x86_64-linux.kait2enKernelPackages;
+imports = [
+  inputs.nix-packages.nixosModules.kait2en-cachyos
+];
 ```
