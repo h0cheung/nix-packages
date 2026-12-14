@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Zero-egress cache-hit short-circuit builder & pusher for CI:
+# Zero-egress cache-hit short-circuit builder & pusher for CI (Bash 3.2+ / macOS & Linux compatible):
 #   1. Evaluates the exact /nix/store outPath(s) locally (0 bytes downloaded).
 #   2. Sends a lightweight HEAD request (~500 bytes each) for /<hash>.narinfo on nix.h0cheung.de.
 #   3. If ALL requested outputs return 200 OK, SKIPS `nix build` completely (0 bytes NAR egress!)
@@ -10,8 +10,6 @@ set -euo pipefail
 #
 # Usage:
 #   ./scripts/ci-build-and-push.sh <slot> <flake-attr> [<flake-attr>...]
-# Example:
-#   ./scripts/ci-build-and-push.sh kait2en-kernel-x86_64-linux kait2en-kernel kait2en-kernel.dev
 
 if [[ $# -lt 2 ]]; then
   echo "Usage: $0 <slot> <flake-attr> [<flake-attr>...]" >&2
@@ -84,5 +82,17 @@ for attr in "${ATTRS[@]}"; do
 done
 
 echo "[ci-build] Building ${BUILD_REFS[*]}..."
-mapfile -t BUILT_PATHS < <(nix build --no-link --print-out-paths "${BUILD_REFS[@]}")
+BUILT_OUTPUT="$(nix build --no-link --print-out-paths "${BUILD_REFS[@]}")"
+BUILT_PATHS=()
+while IFS= read -r line; do
+  [[ -n "$line" ]] && BUILT_PATHS+=("$line")
+done <<EOF
+$BUILT_OUTPUT
+EOF
+
+if [[ "${#BUILT_PATHS[@]}" -eq 0 ]]; then
+  echo "[ci-build] Error: nix build produced no output paths" >&2
+  exit 1
+fi
+
 "$SCRIPT_DIR/push-nix-cache.sh" "$SLOT" "${BUILT_PATHS[@]}"

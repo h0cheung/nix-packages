@@ -6,22 +6,23 @@
 }:
 
 let
-  cachyosKernels = (inputs.nix-cachyos-kernel.overlays.default pkgs pkgs).cachyosKernels;
-  cachyosBaseKernel = cachyosKernels.linux-cachyos-bore-x86_64-v4;
+  onlyDrvs = attrs: pkgs.lib.filterAttrs (_: pkgs.lib.isDerivation) attrs;
 
-  # Apply KaiT2en's minimal SPI-HID ABI patch and VIDEO_VIM2M=m on top of CachyOS BORE x86_64-v4.
-  # Preserves the kernel's chainable `.override` required by pkgs.linuxPackagesFor.
-  kernel = import "${inputs.kait2en}/nix/pkgs/kernel" {
-    inherit pkgs;
-    baseKernel = cachyosBaseKernel;
-  };
+  # Use nix-cachyos-kernel's pinned build so the kernel + .dev hit https://cache.lantian.pub/lantian
+  # directly (avoiding ~50m kernel compilation in CI and saving private cache bandwidth).
+  # CachyOS 7.3+ already includes the Asahi/T2 SPI-HID declarations (HID_TYPE_SPI_KEYBOARD,
+  # HID_TYPE_SPI_MOUSE, HID_SPI_DEVICE) in include/linux/hid.h AND CONFIG_VIDEO_VIM2M=m in its
+  # defconfig, so no extra kernel patches are required.
+  kernel = inputs.nix-cachyos-kernel.packages.${pkgs.stdenv.hostPlatform.system}.linux-cachyos-bore-x86_64-v4;
 
   kernelPackages = pkgs.linuxPackagesFor kernel;
 
   # All out-of-tree T2 kernel modules (apple-t2-bridge, t2smc, t2bdrm, t2gmux, t2touchbar, etc.)
-  coreModules = pkgs.callPackage "${inputs.kait2en}/modules" {
-    inherit kernel;
-  };
+  coreModules = onlyDrvs (
+    pkgs.callPackage "${inputs.kait2en}/modules" {
+      inherit kernel;
+    }
+  );
 
   # Runtime-patched in-tree modules used by MacBookPro16,2 / T2 profiles
   wireless = pkgs.callPackage "${inputs.kait2en}/nix/pkgs/wireless" {
@@ -51,7 +52,7 @@ let
   };
 
   # Userspace T2 apps, services, and audio DSP stack (ALSA UCM2 + PipeWire filter chains)
-  apps = pkgs.callPackage "${inputs.kait2en}/apps" { };
+  apps = onlyDrvs (pkgs.callPackage "${inputs.kait2en}/apps" { });
   ucmConf = pkgs.callPackage "${inputs.kait2en}/nix/pkgs/t2bce_audio-alsa-ucm-conf" { };
 
   appsBundle = pkgs.symlinkJoin {

@@ -2,9 +2,9 @@
 set -euo pipefail
 
 # Push Nix store paths to https://nix.h0cheung.de with:
-#   - Upstream (cache.nixos.org) deduplication (uploads only missing paths)
+#   - Concurrent per-path upstream cache deduplication (default: cache.nixos.org; supports space-separated URLs)
 #   - Optional local signing via NIX_SIGNING_KEY / NIX_SIGNING_KEY_FILE
-#   - Automatic 48 MiB chunked multipart upload for large NARs (Cloudflare 100 MB limit safe)
+#   - Automatic 16 MiB chunked multipart upload over HTTP/1.1 (Cloudflare 100 MB & HTTP/2 RST_STREAM safe)
 #   - Per-slot generation registration for generational retention GC
 #
 # Usage:
@@ -28,17 +28,11 @@ shift
 CACHE_URL="${NIX_CACHE_URL:-https://nix.h0cheung.de}"
 CACHE_URL="${CACHE_URL%/}"
 UPLOAD_TOKEN="${NIX_CACHE_UPLOAD_TOKEN:?NIX_CACHE_UPLOAD_TOKEN must be set}"
-UPSTREAM_CACHE="${NIX_CACHE_UPSTREAM:-https://cache.nixos.org}"
-CHUNK_MB="${NIX_CACHE_CHUNK_MB:-48}"
+# Space-separated list of upstream binary caches to deduplicate against (set to "none" to disable)
+UPSTREAM_CACHES="${NIX_CACHE_UPSTREAM:-https://cache.nixos.org}"
+CHUNK_MB="${NIX_CACHE_CHUNK_MB:-16}"
 COMPRESSION="${NIX_CACHE_COMPRESSION:-zstd}"
 TAG="${NIX_CACHE_TAG:-}"
-CURL_EXTRA=()
-if [[ -n "${NIX_CACHE_CURL_RESOLVE:-}" ]]; then
-  CURL_EXTRA+=(--resolve "$NIX_CACHE_CURL_RESOLVE")
-fi
-if [[ "${NIX_CACHE_INSECURE:-0}" == "1" ]]; then
-  CURL_EXTRA+=(-k)
-fi
 
 TMPDIR_WORK="$(mktemp -d)"
 cleanup() {
@@ -55,6 +49,17 @@ elif [[ -n "${NIX_SIGNING_KEY:-}" ]]; then
   printf '%s\n' "$NIX_SIGNING_KEY" > "$SIGN_KEY_FILE"
 fi
 
+# Locate python3 (system python3 or fallback to nixpkgs#python3)
+PYTHON_BIN="$(command -v python3 || true)"
+if [[ -z "$PYTHON_BIN" ]]; then
+  if command -v nix >/dev/null 2>&1; then
+    PYTHON_BIN="$(nix build --no-link --print-out-paths nixpkgs#python3)/bin/python3"
+  else
+    echo "Error: python3 is required for upstream filtering and chunked upload" >&2
+    exit 1
+  fi
+fi
+
 # Resolve input paths to canonical /nix/store paths
 ROOT_PATHS=()
 ROOT_HASHES=()
@@ -69,38 +74,90 @@ for arg in "$@"; do
   ROOT_HASHES+=("${base:0:32}")
 done
 
-# Collect full runtime closure
-mapfile -t CLOSURE < <(nix path-info -r "${ROOT_PATHS[@]}")
-echo "[push] Slot=${SLOT}, roots=${#ROOT_PATHS[@]}, full closure=${#CLOSURE[@]} paths"
+# Collect full runtime closure (Bash 3.2 / macOS compatible — no mapfile / declare -A)
+CLOSURE_FILE="$TMPDIR_WORK/closure.txt"
+ROOTS_FILE="$TMPDIR_WORK/roots.txt"
+UPLOAD_LIST_FILE="$TMPDIR_WORK/upload-paths.txt"
 
-# Filter out paths already available on upstream public cache (e.g. cache.nixos.org)
-UPLOAD_PATHS=()
-if [[ -n "$UPSTREAM_CACHE" && "$UPSTREAM_CACHE" != "none" ]]; then
-  echo "[push] Filtering paths already present on ${UPSTREAM_CACHE}..."
-  UPSTREAM_PRESENT="$TMPDIR_WORK/upstream-present.txt"
-  # Query upstream in one call; paths missing upstream are omitted from output
-  nix path-info --store "$UPSTREAM_CACHE" "${CLOSURE[@]}" 2>/dev/null > "$UPSTREAM_PRESENT" || true
-  declare -A PRESENT_SET=()
-  while IFS= read -r line; do
-    [[ -n "$line" ]] && PRESENT_SET["$line"]=1
-  done < "$UPSTREAM_PRESENT"
+nix path-info -r "${ROOT_PATHS[@]}" > "$CLOSURE_FILE"
+printf '%s\n' "${ROOT_PATHS[@]}" > "$ROOTS_FILE"
+CLOSURE_COUNT="$(wc -l < "$CLOSURE_FILE" | tr -d '[:space:]')"
+echo "[push] Slot=${SLOT}, roots=${#ROOT_PATHS[@]}, full runtime closure=${CLOSURE_COUNT} paths"
 
-  # Always include explicit roots even if somehow present upstream so generation roots exist locally
-  declare -A ROOT_SET=()
-  for r in "${ROOT_PATHS[@]}"; do
-    ROOT_SET["$r"]=1
-  done
+# Filter out non-root runtime dependencies already available on upstream binary caches.
+# Note: `nix path-info --store <url> <paths...>` aborts on the first missing path and outputs
+# nothing, so we probe each <hash>.narinfo concurrently with lightweight HTTP HEAD requests.
+if [[ -n "$UPSTREAM_CACHES" && "$UPSTREAM_CACHES" != "none" ]]; then
+  echo "[push] Probing upstream cache(s) (${UPSTREAM_CACHES})..."
+  "$PYTHON_BIN" - "$CLOSURE_FILE" "$ROOTS_FILE" "$UPLOAD_LIST_FILE" "$UPSTREAM_CACHES" <<'PY'
+import concurrent.futures
+import pathlib
+import subprocess
+import sys
 
-  for p in "${CLOSURE[@]}"; do
-    if [[ -n "${ROOT_SET[$p]:-}" || -z "${PRESENT_SET[$p]:-}" ]]; then
-      UPLOAD_PATHS+=("$p")
-    fi
-  done
+closure_file = pathlib.Path(sys.argv[1])
+roots_file = pathlib.Path(sys.argv[2])
+out_file = pathlib.Path(sys.argv[3])
+upstreams = [u.rstrip("/") for u in sys.argv[4].split() if u.strip() and u.strip() != "none"]
+
+roots = {line.strip() for line in roots_file.read_text(encoding="utf-8").splitlines() if line.strip()}
+closure = [line.strip() for line in closure_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+non_roots = [p for p in closure if p not in roots]
+
+
+def is_cached_upstream(store_path: str) -> bool:
+    base = store_path.removeprefix("/nix/store/")
+    store_hash = base[:32]
+    for base_url in upstreams:
+        res = subprocess.run(
+            [
+                "curl", "-sS", "-o", "/dev/null", "-w", "%{http_code}",
+                "--connect-timeout", "10", "--max-time", "15",
+                "-I", f"{base_url}/{store_hash}.narinfo",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode == 0 and res.stdout.strip() == "200":
+            return True
+    return False
+
+
+cached_non_roots = set()
+if non_roots and upstreams:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as pool:
+        future_map = {pool.submit(is_cached_upstream, p): p for p in non_roots}
+        for fut in concurrent.futures.as_completed(future_map):
+            p = future_map[fut]
+            try:
+                if fut.result():
+                    cached_non_roots.add(p)
+            except Exception:
+                pass
+
+upload_paths = [p for p in closure if p in roots or p not in cached_non_roots]
+out_file.write_text("\n".join(upload_paths) + ("\n" if upload_paths else ""), encoding="utf-8")
+print(
+    f"[push] Upstream dedup: skipped {len(cached_non_roots)}/{len(non_roots)} non-root deps; "
+    f"selected {len(upload_paths)} path(s) to export",
+    flush=True,
+)
+PY
 else
-  UPLOAD_PATHS=("${CLOSURE[@]}")
+  cp "$CLOSURE_FILE" "$UPLOAD_LIST_FILE"
 fi
 
-echo "[push] Exporting ${#UPLOAD_PATHS[@]} paths (compression=${COMPRESSION})..."
+UPLOAD_PATHS=()
+while IFS= read -r p; do
+  [[ -n "$p" ]] && UPLOAD_PATHS+=("$p")
+done < "$UPLOAD_LIST_FILE"
+
+if [[ "${#UPLOAD_PATHS[@]}" -eq 0 ]]; then
+  echo "[push] Error: no store paths selected for upload" >&2
+  exit 1
+fi
+
+echo "[push] Exporting ${#UPLOAD_PATHS[@]} path(s) (compression=${COMPRESSION})..."
 EXPORT_DIR="$TMPDIR_WORK/export"
 mkdir -p "$EXPORT_DIR"
 DEST_URI="file://${EXPORT_DIR}?compression=${COMPRESSION}"
@@ -110,17 +167,6 @@ fi
 
 # Export without recursing into upstream-filtered dependencies
 nix copy --no-recursive --no-check-sigs --to "$DEST_URI" "${UPLOAD_PATHS[@]}"
-
-# Upload helper via python3 (uses system python3 or falls back to nixpkgs#python3)
-PYTHON_BIN="$(command -v python3 || true)"
-if [[ -z "$PYTHON_BIN" ]]; then
-  if command -v nix >/dev/null 2>&1; then
-    PYTHON_BIN="$(nix build --no-link --print-out-paths nixpkgs#python3)/bin/python3"
-  else
-    echo "Error: python3 is required for chunked upload client" >&2
-    exit 1
-  fi
-fi
 
 "$PYTHON_BIN" - \
   "$EXPORT_DIR" \
@@ -155,8 +201,11 @@ os.umask(0o077)
 curl_cfg.write_text(f'header = "Authorization: Bearer {token}"\n', encoding="utf-8")
 os.chmod(curl_cfg, 0o600)
 
+# Force HTTP/1.1 for uploads: avoids Cloudflare HTTP/2 RST_STREAM (curl exit 92)
+# on large streaming PUT bodies to a low-CPU origin behind Cloudflare proxy.
 base_curl = [
     "curl", "-fsS",
+    "--http1.1",
     "--config", str(curl_cfg),
     "--connect-timeout", "20",
     "--retry", "2", "--retry-delay", "2", "--retry-connrefused",
@@ -179,7 +228,14 @@ def run_curl(cmd: list[str], data: bytes | None = None, attempts: int = 4) -> su
         last = res
         if res.returncode in TRANSIENT_CURL_CODES and i < attempts:
             wait = 2 * i
-            print(f"[push]   transient curl error ({res.returncode}), retrying in {wait}s ({i}/{attempts})...", file=sys.stderr, flush=True)
+            err_line = res.stderr.decode(errors="replace").strip().splitlines()
+            detail = f" ({err_line[-1]})" if err_line else ""
+            print(
+                f"[push]   transient curl error ({res.returncode}){detail}, "
+                f"retrying in {wait}s ({i}/{attempts})...",
+                file=sys.stderr,
+                flush=True,
+            )
             time.sleep(wait)
             continue
         break

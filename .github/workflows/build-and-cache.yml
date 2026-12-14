@@ -25,6 +25,8 @@ concurrency:
 env:
   NIX_CACHE_URL: "https://nix.h0cheung.de"
   NIX_CACHE_PUBKEY: "nix.h0cheung.de-1:uEfXMyRa/yrF0mnuA30JKZCys11PColsqqrelNbccsA="
+  LANTIAN_CACHE_URL: "https://cache.lantian.pub/lantian"
+  LANTIAN_CACHE_PUBKEY: "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ="
 
 jobs:
   prepare:
@@ -48,7 +50,8 @@ jobs:
       - name: Configure private cache netrc
         run: |
           printf 'machine nix.h0cheung.de\nlogin nix\npassword %s\n' "${{ secrets.NIX_CACHE_DOWNLOAD_TOKEN }}" | sudo tee /etc/nix-cache.netrc >/dev/null
-          sudo chmod 600 /etc/nix-cache.netrc
+          sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
+          chmod 600 /etc/nix-cache.netrc
 
       - uses: DeterminateSystems/nix-installer-action@main
         with:
@@ -77,12 +80,12 @@ jobs:
             pkgs/paseo-bun/npm-deps.hash
           retention-days: 1
 
-  # Dedicated runner for Linux kernel + out-of-tree T2 modules (avoids disk exhaustion & runs in parallel with apps/paseo-bun)
+  # Build KaiT2en out-of-tree T2 modules against upstream-cached CachyOS BORE x86_64-v4 kernel
   build-x86_64-linux-kernel:
-    name: Build x86_64-linux (KaiT2en CachyOS Kernel + Modules)
+    name: Build x86_64-linux (KaiT2en T2 Modules for CachyOS Kernel)
     needs: [prepare]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -92,35 +95,47 @@ jobs:
           name: locked-snapshot
           path: .
 
-      - name: Free maximum disk space for kernel build
+      - name: Free disk space
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /usr/local/graalvm /opt/hostedtoolcache/CodeQL || true
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost || true
           df -h
 
       - name: Configure private cache netrc
         run: |
           printf 'machine nix.h0cheung.de\nlogin nix\npassword %s\n' "${{ secrets.NIX_CACHE_DOWNLOAD_TOKEN }}" | sudo tee /etc/nix-cache.netrc >/dev/null
-          sudo chmod 600 /etc/nix-cache.netrc
+          sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
+          chmod 600 /etc/nix-cache.netrc
 
       - uses: DeterminateSystems/nix-installer-action@main
         with:
           extra-conf: |
             experimental-features = nix-command flakes
             netrc-file = /etc/nix-cache.netrc
-            extra-substituters = https://nix.h0cheung.de
-            extra-trusted-public-keys = ${{ env.NIX_CACHE_PUBKEY }}
+            extra-substituters = https://nix.h0cheung.de ${{ env.LANTIAN_CACHE_URL }}
+            extra-trusted-public-keys = ${{ env.NIX_CACHE_PUBKEY }} ${{ env.LANTIAN_CACHE_PUBKEY }}
 
-      - name: Build and push kernel, then T2 modules (zero-egress skip on cache hit)
+      - name: Verify CachyOS kernel is cached upstream, then build & push T2 modules
         env:
           NIX_CACHE_DOWNLOAD_TOKEN: ${{ secrets.NIX_CACHE_DOWNLOAD_TOKEN }}
           NIX_CACHE_UPLOAD_TOKEN: ${{ secrets.NIX_CACHE_UPLOAD_TOKEN }}
           NIX_SIGNING_KEY: ${{ secrets.NIX_SIGNING_KEY }}
           NIX_CACHE_TAG: ${{ github.run_id }}
+          NIX_CACHE_UPSTREAM: "https://cache.nixos.org https://cache.lantian.pub/lantian"
         run: |
           set -euo pipefail
-          # Build & upload kernel immediately so module failures never waste a 1h kernel build.
-          # Already-cached targets skip via HEAD .narinfo without downloading NARs.
-          ./scripts/ci-build-and-push.sh "kait2en-kernel-x86_64-linux" "kait2en-kernel" "kait2en-kernel.dev"
+          # Confirm pinned CachyOS kernel exists on cache.lantian.pub (zero NAR download)
+          kernel_out="$(nix eval --raw .#kait2en-kernel.outPath)"
+          kernel_hash="${kernel_out#/nix/store/}"
+          kernel_hash="${kernel_hash:0:32}"
+          echo "=== [kait2en-kernel] outPath=${kernel_out} (upstream lantian cache check) ==="
+          http_code="$(curl -sS -o /dev/null -w '%{http_code}' -I "${LANTIAN_CACHE_URL}/${kernel_hash}.narinfo" || echo "000")"
+          if [[ "$http_code" != "200" ]]; then
+            echo "ERROR: pinned kait2en-kernel (${kernel_hash}) not found on ${LANTIAN_CACHE_URL} (HTTP ${http_code})" >&2
+            exit 1
+          fi
+          echo "[ci-build] Upstream hit: ${LANTIAN_CACHE_URL}/${kernel_hash}.narinfo => 200"
+
+          # Build & push out-of-tree T2 modules only (kernel + .dev come from cache.lantian.pub)
           ./scripts/ci-build-and-push.sh "kait2en-kernel-modules-x86_64-linux" "kait2en-kernel-modules"
 
   # Parallel runner for KaiT2en userspace apps + T2 iio + desktop helpers
@@ -146,7 +161,8 @@ jobs:
       - name: Configure private cache netrc
         run: |
           printf 'machine nix.h0cheung.de\nlogin nix\npassword %s\n' "${{ secrets.NIX_CACHE_DOWNLOAD_TOKEN }}" | sudo tee /etc/nix-cache.netrc >/dev/null
-          sudo chmod 600 /etc/nix-cache.netrc
+          sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
+          chmod 600 /etc/nix-cache.netrc
 
       - uses: DeterminateSystems/nix-installer-action@main
         with:
@@ -192,7 +208,8 @@ jobs:
       - name: Configure private cache netrc
         run: |
           printf 'machine nix.h0cheung.de\nlogin nix\npassword %s\n' "${{ secrets.NIX_CACHE_DOWNLOAD_TOKEN }}" | sudo tee /etc/nix-cache.netrc >/dev/null
-          sudo chmod 600 /etc/nix-cache.netrc
+          sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
+          chmod 600 /etc/nix-cache.netrc
 
       - uses: DeterminateSystems/nix-installer-action@main
         with:
@@ -234,7 +251,8 @@ jobs:
       - name: Configure private cache netrc
         run: |
           printf 'machine nix.h0cheung.de\nlogin nix\npassword %s\n' "${{ secrets.NIX_CACHE_DOWNLOAD_TOKEN }}" | sudo tee /etc/nix-cache.netrc >/dev/null
-          sudo chmod 600 /etc/nix-cache.netrc
+          sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
+          chmod 600 /etc/nix-cache.netrc
 
       - uses: DeterminateSystems/nix-installer-action@main
         with:
@@ -273,7 +291,8 @@ jobs:
       - name: Configure private cache netrc
         run: |
           printf 'machine nix.h0cheung.de\nlogin nix\npassword %s\n' "${{ secrets.NIX_CACHE_DOWNLOAD_TOKEN }}" | sudo tee /etc/nix-cache.netrc >/dev/null
-          sudo chmod 600 /etc/nix-cache.netrc
+          sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
+          chmod 600 /etc/nix-cache.netrc
 
       - uses: DeterminateSystems/nix-installer-action@main
         with:

@@ -11,10 +11,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    nix-cachyos-kernel = {
-      url = "github:xddxdd/nix-cachyos-kernel/release";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
+    # Keep nix-cachyos-kernel's own pinned nixpkgs (nixos-unstable-small) so
+    # linux-cachyos-bore-x86_64-v4 hits https://cache.lantian.pub/lantian directly.
+    # The kernel output has an empty runtime closure, so it adds zero duplicate userspace packages.
+    nix-cachyos-kernel.url = "github:xddxdd/nix-cachyos-kernel/release";
 
     nix-bun = {
       url = "github:ryoppippi/nix-bun";
