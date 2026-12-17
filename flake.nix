@@ -16,11 +16,6 @@
     # The kernel output has an empty runtime closure, so it adds zero duplicate userspace packages.
     nix-cachyos-kernel.url = "github:xddxdd/nix-cachyos-kernel/release";
 
-    nix-bun = {
-      url = "github:ryoppippi/nix-bun";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     paseo-src = {
       # Automatically kept in sync with maci0/paseo-bun's `paseo` submodule via scripts/update-paseo-bun.sh
       url = "github:maci0/paseo/f137170c1949c4652e3eaca3d729f58cabfddd8d";
@@ -44,7 +39,6 @@
       nixpkgs,
       kait2en,
       nix-cachyos-kernel,
-      nix-bun,
       paseo-src,
       vala-panel-appmenu,
       macsimize6,
@@ -71,9 +65,11 @@
           isLinux = pkgs.stdenv.hostPlatform.isLinux;
           isX86Linux = system == "x86_64-linux";
 
+          bun-canary = pkgs.callPackage ./pkgs/bun-canary { };
+
           paseo-bun = pkgs.callPackage ./pkgs/paseo-bun {
             src = paseo-src;
-            bun = nix-bun.packages.${system}.canary;
+            bun = bun-canary;
           };
 
           linuxPackages = nixpkgs.lib.optionalAttrs isLinux {
@@ -107,7 +103,10 @@
           // linuxPackages
           // t2Packages;
 
-          legacyPackages = nixpkgs.lib.optionalAttrs isX86Linux {
+          legacyPackages = {
+            inherit bun-canary;
+          }
+          // nixpkgs.lib.optionalAttrs isX86Linux {
             kait2en = kait2enSet;
           };
         };

@@ -111,26 +111,6 @@
         "type": "github"
       }
     },
-    "nix-bun": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1797433760,
-        "narHash": "sha256-gJ0SofspmSKASwESvBoW44KUpeO8BCCaZateMfICeAo=",
-        "owner": "ryoppippi",
-        "repo": "nix-bun",
-        "rev": "33fc7ae8aab84af75b361bfdfe49c1ca1de513e8",
-        "type": "github"
-      },
-      "original": {
-        "owner": "ryoppippi",
-        "repo": "nix-bun",
-        "type": "github"
-      }
-    },
     "nix-cachyos-kernel": {
       "inputs": {
         "flake-compat": "flake-compat_2",
@@ -220,7 +200,6 @@
       "inputs": {
         "kait2en": "kait2en",
         "macsimize6": "macsimize6",
-        "nix-bun": "nix-bun",
         "nix-cachyos-kernel": "nix-cachyos-kernel",
         "nixpkgs": "nixpkgs_2",
         "paseo-src": "paseo-src",
