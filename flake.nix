@@ -18,7 +18,7 @@
 
     paseo-src = {
       # Automatically kept in sync with maci0/paseo-bun's `paseo` submodule via scripts/update-paseo-bun.sh
-      url = "github:maci0/paseo/fbbcefffcb4111dd96d048e23bacfdaf4ea3c82a";
+      url = "github:maci0/paseo/59eda79eb311294fb60e1906899517573e3055bd";
       flake = false;
     };
 
