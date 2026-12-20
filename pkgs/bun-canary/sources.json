@@ -1,17 +1,17 @@
 {
-  "version": "1.4.5-canary.20261218.1",
+  "version": "1.5.0-canary.20261219.1",
   "platforms": {
     "x86_64-linux": {
-      "url": "https://registry.npmjs.org/@oven/bun-linux-x64-baseline/-/bun-linux-x64-baseline-1.4.5-canary.20261218.1.tgz",
-      "hash": "sha512-p3D8pDUflGXwwX/mx7/CXDnNzc3QrXKOVgHQoEuRXCzA3f0mf6qrboyqlSVVZcsogmC2Wx71Qrl1yndl3e2rHg=="
+      "url": "https://registry.npmjs.org/@oven/bun-linux-x64-baseline/-/bun-linux-x64-baseline-1.5.0-canary.20261219.1.tgz",
+      "hash": "sha512-pJoGJqRlmIPnOIE/8PQW7z9Ttvws2JkMY8QIiKBfoZIkuITedOCJUbr2Yk0irZtRK6t1xiaOWQWN907lYc/Bbg=="
     },
     "aarch64-linux": {
-      "url": "https://registry.npmjs.org/@oven/bun-linux-aarch64/-/bun-linux-aarch64-1.4.5-canary.20261218.1.tgz",
-      "hash": "sha512-Q62XRFdl/6UG23Y4D4eOX8BcG0TI+Xei/3PJVK4iYHobwCbIAurrRCkmtFOb/cd78Ll9gf1q8tKszBZ71JfqMA=="
+      "url": "https://registry.npmjs.org/@oven/bun-linux-aarch64/-/bun-linux-aarch64-1.5.0-canary.20261219.1.tgz",
+      "hash": "sha512-mXo6pbkHjHEn09d0//oz5ecgwjT06xgJjLRTAYUXvsRFGq3gOUjtG/EsjW4TE92B2Bfc090i0XF7OL//vhx9MQ=="
     },
     "aarch64-darwin": {
-      "url": "https://registry.npmjs.org/@oven/bun-darwin-aarch64/-/bun-darwin-aarch64-1.4.5-canary.20261218.1.tgz",
-      "hash": "sha512-5DbgS8PB5QHtByKWVOa32M/IxkIsKO4xUwx4RH4G9df5EqYD4g3KLZzK1vseUzLACkWwY26Q8vbRoRF5tbCQkQ=="
+      "url": "https://registry.npmjs.org/@oven/bun-darwin-aarch64/-/bun-darwin-aarch64-1.5.0-canary.20261219.1.tgz",
+      "hash": "sha512-r12W8eZ/FPeiz26gxMX7jgMa4r/LKbdCE7p2A8j4+tFvzBu0wZqTDbJHmutR5PJ3kLhKaPdBgaJjmIL0prIk8Q=="
     }
   }
 }
