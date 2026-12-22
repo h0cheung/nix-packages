@@ -19,7 +19,7 @@ Personal Nix flake repository that builds and caches packages daily against late
 - Runs daily across 5 parallel builders (`x86_64-linux` T2 kernel modules, `x86_64-linux` apps, `x86_64-linux` `paseo-bun`, `aarch64-linux`, and `aarch64-darwin`) to maximize throughput and avoid disk exhaustion.
 - `kait2en-kernel` uses `nix-cachyos-kernel`'s pinned output directly from `https://cache.lantian.pub/lantian` (no kernel recompilation in CI and zero duplicate userspace closure on hosts), while CI builds and pushes the KaiT2en out-of-tree `.ko` modules to the private cache.
 - Every package is pushed immediately upon build completion to the private Nix binary cache under its own generational retention slot (`<pkg>-<system>`), filtering out paths already cached on `cache.nixos.org` / `cache.lantian.pub/lantian`.
-- `flake.nix`, `flake.lock`, `pkgs/bun-canary/sources.json`, and `pkgs/paseo-bun/npm-deps.hash` are committed back to `main` **only after all platform jobs succeed**.
+- `flake.nix`, `flake.lock`, `pkgs/bun/sources.json`, and `pkgs/paseo-bun/npm-deps.hash` are committed back to `main` **only after all platform jobs succeed**.
 - `brcm-firmware` (unfree Apple macOS recovery extraction requiring KVM) is intentionally skipped in CI; on T2 hosts the pinned `fetchmacos` FOD stays local and extracts in ~10s.
 
 ## Consuming in NixOS

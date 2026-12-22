@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Sync pkgs/bun-canary/sources.json to the latest immutable npm `@oven/bun-*` canary snapshot.
-# Queries root `bun`'s `dist-tags.canary` first (published last in oven-sh/bun's release workflow,
+# Sync pkgs/bun/sources.json to the latest immutable stable npm `@oven/bun-*` release.
+# Queries root `bun`'s `dist-tags.latest` first (published last in oven-sh/bun's release workflow,
 # after all platform packages exist) and verifies every target platform tarball + sha512 integrity
 # before atomically updating sources.json.
 # Requires only bash, curl, and nix.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-SOURCES_FILE="$REPO_DIR/pkgs/bun-canary/sources.json"
+SOURCES_FILE="$REPO_DIR/pkgs/bun/sources.json"
 REGISTRY_BASE="https://registry.npmjs.org"
 
 TMP_DIR="$(mktemp -d)"
@@ -22,19 +22,19 @@ curl_json() {
     -H "Accept: application/json" "$url" -o "$dest"
 }
 
-echo "[bun-canary-update] Querying npm dist-tags for bun..."
+echo "[bun-update] Querying npm dist-tags for bun..."
 DIST_TAGS_FILE="$TMP_DIR/dist-tags.json"
 curl_json "${REGISTRY_BASE}/-/package/bun/dist-tags" "$DIST_TAGS_FILE"
 
 NEW_VERSION="$(
   nix eval --impure --raw --expr "
     let data = builtins.fromJSON (builtins.readFile \"${DIST_TAGS_FILE}\"); in
-    data.canary or (throw \"missing canary dist-tag\")
+    data.latest or (throw \"missing latest dist-tag\")
   "
 )"
 
-if [[ ! "$NEW_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-canary\.[0-9A-Za-z._-]+$ ]]; then
-  echo "[bun-canary-update] Error: unexpected canary version: '$NEW_VERSION'" >&2
+if [[ ! "$NEW_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "[bun-update] Error: unexpected stable bun version: '$NEW_VERSION'" >&2
   exit 1
 fi
 
@@ -57,11 +57,11 @@ if [[ -f "$SOURCES_FILE" ]]; then
 fi
 
 if [[ "$NEW_VERSION" == "$CURRENT_VERSION" && "${1:-}" != "--force" ]]; then
-  echo "[bun-canary-update] Already at latest npm canary snapshot: ${NEW_VERSION}"
+  echo "[bun-update] Already at latest stable npm release: ${NEW_VERSION}"
   exit 0
 fi
 
-echo "[bun-canary-update] Updating bun-canary: ${CURRENT_VERSION:-<none>} -> ${NEW_VERSION}"
+echo "[bun-update] Updating bun: ${CURRENT_VERSION:-<none>} -> ${NEW_VERSION}"
 
 fetch_platform() {
   local pkg_name="$1"
@@ -83,7 +83,7 @@ read_pair() {
   url="$(printf '%s\n' "$out" | sed -n '1p')"
   hash="$(printf '%s\n' "$out" | sed -n '2p')"
   if [[ "$url" != https://registry.npmjs.org/*.tgz || "$hash" != sha512-* ]]; then
-    echo "[bun-canary-update] Error: invalid metadata for @oven/$1@${NEW_VERSION}: url='$url' hash='$hash'" >&2
+    echo "[bun-update] Error: invalid metadata for @oven/$1@${NEW_VERSION}: url='$url' hash='$hash'" >&2
     exit 1
   fi
   printf '%s\n%s\n' "$url" "$hash"
@@ -127,4 +127,4 @@ EOF
 
 mv "$TMP_OUT" "$SOURCES_FILE"
 
-echo "[bun-canary-update] Wrote ${SOURCES_FILE} (${NEW_VERSION})"
+echo "[bun-update] Wrote ${SOURCES_FILE} (${NEW_VERSION})"

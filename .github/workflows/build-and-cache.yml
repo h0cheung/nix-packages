@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       update_inputs:
-        description: "Update flake inputs (nixpkgs, kait2en, nix-cachyos-kernel, bun-canary, paseo-src) before building"
+        description: "Update flake inputs (nixpkgs, kait2en, nix-cachyos-kernel, bun, paseo-src) before building"
         type: boolean
         default: true
   push:
@@ -62,14 +62,14 @@ jobs:
             extra-substituters = https://nix.h0cheung.de
             extra-trusted-public-keys = ${{ env.NIX_CACHE_PUBKEY }}
 
-      - name: Update unstable flake inputs, bun-canary & paseo-bun submodule/npmDepsHash
+      - name: Update unstable flake inputs, bun & paseo-bun submodule/npmDepsHash
         if: steps.mode.outputs.should_update == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # Explicitly list unstable inputs so future nixpkgs-stable stays untouched here
           nix flake update nixpkgs kait2en nix-cachyos-kernel
-          ./scripts/update-bun-canary.sh
+          ./scripts/update-bun.sh
           ./scripts/update-paseo-bun.sh
 
       - name: Upload locked snapshot for all platform builders
@@ -79,7 +79,7 @@ jobs:
           path: |
             flake.nix
             flake.lock
-            pkgs/bun-canary/sources.json
+            pkgs/bun/sources.json
             pkgs/paseo-bun/npm-deps.hash
           retention-days: 1
 
@@ -346,10 +346,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git diff --quiet flake.nix flake.lock pkgs/bun-canary/sources.json pkgs/paseo-bun/npm-deps.hash; then
-            echo "No flake.nix, flake.lock, bun-canary/sources.json, or npm-deps.hash changes to commit."
+          if git diff --quiet flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash; then
+            echo "No flake.nix, flake.lock, bun/sources.json, or npm-deps.hash changes to commit."
             exit 0
           fi
-          git add flake.nix flake.lock pkgs/bun-canary/sources.json pkgs/paseo-bun/npm-deps.hash
+          git add flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash
           git commit -m "chore: update flake.lock ($(date -u +%Y-%m-%d)) [skip ci]"
           git push origin HEAD:main

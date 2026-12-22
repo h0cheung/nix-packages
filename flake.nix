@@ -65,11 +65,11 @@
           isLinux = pkgs.stdenv.hostPlatform.isLinux;
           isX86Linux = system == "x86_64-linux";
 
-          bun-canary = pkgs.callPackage ./pkgs/bun-canary { };
+          bun = pkgs.callPackage ./pkgs/bun { };
 
           paseo-bun = pkgs.callPackage ./pkgs/paseo-bun {
             src = paseo-src;
-            bun = bun-canary;
+            inherit bun;
           };
 
           linuxPackages = nixpkgs.lib.optionalAttrs isLinux {
@@ -104,7 +104,7 @@
           // t2Packages;
 
           legacyPackages = {
-            inherit bun-canary;
+            inherit bun;
           }
           // nixpkgs.lib.optionalAttrs isX86Linux {
             kait2en = kait2enSet;

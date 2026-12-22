@@ -218,15 +218,16 @@ PY
 
     test -f "$out/libexec/paseo-bun/packages/server/dist/server/web-ui/index.html"
 
-    # Verify disk node-pty loads cleanly without LD_LIBRARY_PATH
+    # Verify disk node-pty loads cleanly without LD_LIBRARY_PATH (resolve from @getpaseo/server
+    # so npm hoisting node-pty to the top-level node_modules works identically to runtime).
     cat > "$TMPDIR/check-pty.mjs" <<EOF
 import { createRequire } from "node:module";
-const req = createRequire(import.meta.url);
-const pty = req("$out/libexec/paseo-bun/packages/server/node_modules/node-pty");
+const req = createRequire("$out/libexec/paseo-bun/packages/server/package.json");
+const pty = req("node-pty");
 if (typeof pty.spawn !== "function") {
   throw new Error("node-pty missing spawn()");
 }
-console.log("node-pty load check OK");
+console.log("node-pty load check OK:", req.resolve("node-pty"));
 EOF
     "$out/bin/paseo" "$TMPDIR/check-pty.mjs"
 

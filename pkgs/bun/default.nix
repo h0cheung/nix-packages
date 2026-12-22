@@ -1,6 +1,6 @@
-# Pre-built Bun canary binary from official immutable npm @oven/bun-* snapshots.
+# Pre-built Bun stable binary from official immutable npm @oven/bun-* releases.
 # Required by paseo-bun for native AOT (`bun compile --trim --aot-allow-code-from-disk`)
-# until Bun 1.5.0 stable is released.
+# until nixpkgs updates past Bun 1.5.0.
 {
   lib,
   stdenv,
@@ -15,10 +15,10 @@ let
 
   source =
     sources.${stdenv.hostPlatform.system}
-      or (throw "Unsupported system for bun-canary: ${stdenv.hostPlatform.system}");
+      or (throw "Unsupported system for bun: ${stdenv.hostPlatform.system}");
 in
 stdenv.mkDerivation {
-  pname = "bun-canary";
+  pname = "bun";
   inherit version;
 
   src = fetchurl {
@@ -53,7 +53,12 @@ stdenv.mkDerivation {
     export HOME="$TMPDIR"
     ver="$("$out/bin/bun" --version)"
     rev="$("$out/bin/bun" --revision)"
-    echo "bun-canary: version=$ver revision=$rev (npm snapshot ${version})"
+    echo "bun: version=$ver revision=$rev"
+
+    if [[ "$ver" != "${version}" ]]; then
+      echo "ERROR: expected bun version '${version}', got '$ver'" >&2
+      exit 1
+    fi
 
     bunx_ver="$("$out/bin/bunx" --version)"
     if [[ "$bunx_ver" != "$ver" ]]; then
@@ -71,7 +76,7 @@ stdenv.mkDerivation {
   '';
 
   meta = {
-    description = "Bun canary binary from official immutable npm @oven/bun-* snapshots";
+    description = "Bun stable binary from official immutable npm @oven/bun-* releases";
     homepage = "https://bun.sh";
     license = lib.licenses.mit;
     sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];
