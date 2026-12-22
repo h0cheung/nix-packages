@@ -67,8 +67,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Explicitly list unstable inputs so future nixpkgs-stable stays untouched here
-          nix flake update nixpkgs kait2en nix-cachyos-kernel
+          # Explicitly list unstable inputs so future nixpkgs-stable stays untouched here.
+          # Temporarily exclude nix-cachyos-kernel (linux-cachyos-bore 7.4.0) until upstream T2 patches support 7.4.
+          nix flake update nixpkgs kait2en
           ./scripts/update-bun.sh
           ./scripts/update-paseo-bun.sh
 
