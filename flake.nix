@@ -138,6 +138,17 @@
             thunderbolt.package = lib.mkDefault k.thunderbolt;
             i915.package = lib.mkDefault k.i915;
           };
+
+          # CachyOS kernels ship the older staging `t2bce_*` split driver matching the same
+          # Apple T2 PCI IDs (106b:1801 / 106b:1803) as KaiT2en's newer `apple-t2-bridge` stack.
+          # Blacklist it so udev never loads the superseded staging modules alongside apple-t2-bridge.
+          boot.blacklistedKernelModules = [
+            "t2bce_core"
+            "t2bce_dma"
+            "t2bce_vhci"
+            "t2bce_audio"
+            "t2bce_ave"
+          ];
         };
 
       overlays.default = final: prev:
