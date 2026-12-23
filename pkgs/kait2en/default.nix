@@ -1,4 +1,4 @@
-# KaiT2en Apple T2 stack rebuilt against latest nixpkgs-unstable + CachyOS BORE x86_64-v4 GCC kernel.
+# KaiT2en Apple T2 stack rebuilt against latest nixpkgs-unstable + CachyOS BORE ThinLTO x86_64-v4 Clang kernel.
 # Deliberately excludes brcm-firmware (unfree Apple macOS recovery extraction requiring KVM VM).
 {
   pkgs,
@@ -13,36 +13,71 @@ let
   # CachyOS 7.3+ already includes the Asahi/T2 SPI-HID declarations (HID_TYPE_SPI_KEYBOARD,
   # HID_TYPE_SPI_MOUSE, HID_SPI_DEVICE) in include/linux/hid.h AND CONFIG_VIDEO_VIM2M=m in its
   # defconfig, so no extra kernel patches are required.
-  kernel = inputs.nix-cachyos-kernel.packages.${pkgs.stdenv.hostPlatform.system}.linux-cachyos-bore-x86_64-v4;
+  kernel = inputs.nix-cachyos-kernel.packages.${pkgs.stdenv.hostPlatform.system}.linux-cachyos-bore-lto-x86_64-v4;
 
   kernelPackages = pkgs.linuxPackagesFor kernel;
 
-  # All out-of-tree T2 kernel modules (apple-t2-bridge, t2smc, t2bdrm, t2gmux, t2touchbar, etc.)
-  coreModules = onlyDrvs (
-    pkgs.callPackage "${inputs.kait2en}/modules" {
-      inherit kernel;
+  # Ensure out-of-tree and runtime-patched modules use the kernel's Clang/LLVM toolchain & flags
+  # (LLVM=1, LLVM_IAS=1, CC=clang, LD=ld.lld, etc.) when building against the ThinLTO kernel.
+  # Strip ${kernel.dev} prefixes from __FILE__/WARN_ON/BUG_ON strings so uncompressed .ko files
+  # don't retain runtime references to kernel.dev / clang-wrapper / LLVM.
+  # Single space-free flag so Nix makeFlags word-splitting never breaks GNU make.
+  kernelMakeFlags = (kernel.commonMakeFlags or [ ]) ++ [
+    "KCFLAGS=-ffile-prefix-map=${kernel.dev}/="
+  ];
+  kernelPkgs = pkgs // { stdenv = kernel.stdenv; };
+  callWithKernelStdenv = pkgs.lib.callPackageWith (
+    kernelPkgs
+    // {
+      callPackage = pkgs.lib.callPackageWith kernelPkgs;
     }
+  );
+  withKernelMakeFlags =
+    drv:
+    drv.overrideAttrs (
+      old:
+      {
+        disallowedReferences = (old.disallowedReferences or [ ]) ++ [ kernel.dev ];
+        makeFlags = (old.makeFlags or [ ]) ++ kernelMakeFlags;
+      }
+      // pkgs.lib.optionalAttrs (old ? buildPhase && builtins.isString old.buildPhase) {
+        buildPhase = builtins.replaceStrings
+          [ ''make -j"$NIX_BUILD_CORES"'' ]
+          [ ''make -j"$NIX_BUILD_CORES" ${pkgs.lib.escapeShellArgs kernelMakeFlags}'' ]
+          old.buildPhase;
+      }
+    );
+
+  # All out-of-tree T2 kernel modules (apple-t2-bridge, t2smc, t2bdrm, t2gmux, t2touchbar, etc.)
+  coreModules = pkgs.lib.mapAttrs (_: withKernelMakeFlags) (
+    onlyDrvs (
+      callWithKernelStdenv "${inputs.kait2en}/modules" {
+        inherit kernel;
+      }
+    )
   );
 
   # CachyOS kernels expose an unpacked patched directory as `kernel.src` (via applyPatches),
   # whereas KaiT2en's runtime-patched modules assume a tarball and invoke `tar -xf "$src"`.
   fixDirSrcUnpack =
     paths: drv:
-    drv.overrideAttrs (old: {
-      unpackPhase = ''
-        runHook preUnpack
-        if [ -d "$src" ]; then
-          for rel in ${pkgs.lib.escapeShellArgs paths}; do
-            mkdir -p "$(dirname "$rel")"
-            cp -a "$src/$rel" "$rel"
-          done
-          chmod -R u+w .
-        else
-          ${old.unpackPhase}
-        fi
-        runHook postUnpack
-      '';
-    });
+    withKernelMakeFlags (
+      drv.overrideAttrs (old: {
+        unpackPhase = ''
+          runHook preUnpack
+          if [ -d "$src" ]; then
+            for rel in ${pkgs.lib.escapeShellArgs paths}; do
+              mkdir -p "$(dirname "$rel")"
+              cp -a "$src/$rel" "$rel"
+            done
+            chmod -R u+w .
+          else
+            ${old.unpackPhase}
+          fi
+          runHook postUnpack
+        '';
+      })
+    );
 
   # Runtime-patched in-tree modules used by MacBookPro16,2 / T2 profiles
   wireless = fixDirSrcUnpack [
@@ -51,14 +86,14 @@ let
     "drivers/net/wireless/broadcom/brcm80211/include"
     "drivers/bluetooth"
   ] (
-    pkgs.callPackage "${inputs.kait2en}/nix/pkgs/wireless" {
+    callWithKernelStdenv "${inputs.kait2en}/nix/pkgs/wireless" {
       inherit kernel;
     }
   );
   thunderbolt = fixDirSrcUnpack [
     "drivers/thunderbolt"
   ] (
-    pkgs.callPackage "${inputs.kait2en}/nix/pkgs/thunderbolt" {
+    callWithKernelStdenv "${inputs.kait2en}/nix/pkgs/thunderbolt" {
       inherit kernel;
     }
   );
@@ -66,7 +101,7 @@ let
     "drivers/gpu/drm"
     "drivers/platform/x86/intel_ips.h"
   ] (
-    pkgs.callPackage "${inputs.kait2en}/nix/pkgs/i915" {
+    callWithKernelStdenv "${inputs.kait2en}/nix/pkgs/i915" {
       inherit kernel;
     }
   );

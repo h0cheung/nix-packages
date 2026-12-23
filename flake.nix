@@ -133,6 +133,7 @@
         {
           hardware.kait2en = {
             kernelPackages = lib.mkDefault k.kernelPackages;
+            modulePackages = lib.mkDefault (builtins.attrValues k.coreModules);
             wireless.package = lib.mkDefault k.wireless;
             thunderbolt.package = lib.mkDefault k.thunderbolt;
             i915.package = lib.mkDefault k.i915;
