@@ -81,11 +81,11 @@
         "treefmt-nix": "treefmt-nix"
       },
       "locked": {
-        "lastModified": 1797289927,
-        "narHash": "sha256-rRjsNNHCU/V1ZZS/Fk+s180T4lCgsBIYoAr8mmER8Lo=",
+        "lastModified": 1797832827,
+        "narHash": "sha256-Kxt6o9+W0S4H4oSgPfkGoXTRiTicar/l+7Ga2f0OqyQ=",
         "owner": "LukeChannings",
         "repo": "KaiT2en-NixOS",
-        "rev": "18016d5114bd40d0e7531798d3306424d0f53826",
+        "rev": "6170869b25c1e98d688a65822ff62b5e89c6e7bb",
         "type": "github"
       },
       "original": {
@@ -182,17 +182,17 @@
     "paseo-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1797812842,
-        "narHash": "sha256-lGO0mezmEuMl+GOOU7ryVF6IzcY48NpYKFUOEmtMb5Q=",
+        "lastModified": 1797925904,
+        "narHash": "sha256-WqcKgkf+Dgo8EfIiuE791xICtKj2sGlIz3pNmwnn0cA=",
         "owner": "maci0",
         "repo": "paseo",
-        "rev": "6115cbb066f47730a2b6a32baba26e83c60ab30a",
+        "rev": "7b9f2cacb4e36b1acf3e71550b1f2d12fbfc7047",
         "type": "github"
       },
       "original": {
         "owner": "maci0",
         "repo": "paseo",
-        "rev": "6115cbb066f47730a2b6a32baba26e83c60ab30a",
+        "rev": "7b9f2cacb4e36b1acf3e71550b1f2d12fbfc7047",
         "type": "github"
       }
     },
