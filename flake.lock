@@ -182,17 +182,17 @@
     "paseo-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1797925904,
-        "narHash": "sha256-WqcKgkf+Dgo8EfIiuE791xICtKj2sGlIz3pNmwnn0cA=",
+        "lastModified": 1798091597,
+        "narHash": "sha256-NEit+dvyYKFR2kvIpO5jA9pTxFGTo7FsvReUkrr7Jsw=",
         "owner": "maci0",
         "repo": "paseo",
-        "rev": "7b9f2cacb4e36b1acf3e71550b1f2d12fbfc7047",
+        "rev": "cda3e4eec40ed574ccb888ddc05d00378a14d4d6",
         "type": "github"
       },
       "original": {
         "owner": "maci0",
         "repo": "paseo",
-        "rev": "7b9f2cacb4e36b1acf3e71550b1f2d12fbfc7047",
+        "rev": "cda3e4eec40ed574ccb888ddc05d00378a14d4d6",
         "type": "github"
       }
     },
