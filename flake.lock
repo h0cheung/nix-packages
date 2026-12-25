@@ -165,11 +165,11 @@
     },
     "nixpkgs_2": {
       "locked": {
-        "lastModified": 1797460341,
-        "narHash": "sha256-NxW4dvb9hbBje56jymYsBWiG0ychvcbDJknuLDnO7zE=",
+        "lastModified": 1798133650,
+        "narHash": "sha256-2rvXFYkA23euPm2t5DRYd3QPDFRqZ29gRciOCJCUpuU=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+        "rev": "cdaea047fcab9e534ffff5011e32872ec500665d",
         "type": "github"
       },
       "original": {
@@ -182,17 +182,17 @@
     "paseo-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1798091597,
-        "narHash": "sha256-NEit+dvyYKFR2kvIpO5jA9pTxFGTo7FsvReUkrr7Jsw=",
+        "lastModified": 1798176164,
+        "narHash": "sha256-4/0m87S+3IKUIsfGhTBI2wElYfvmNtWAjvli6e2BgMc=",
         "owner": "maci0",
         "repo": "paseo",
-        "rev": "cda3e4eec40ed574ccb888ddc05d00378a14d4d6",
+        "rev": "a3c4241f38ad09db605deb003fa5d8ed4aade1a6",
         "type": "github"
       },
       "original": {
         "owner": "maci0",
         "repo": "paseo",
-        "rev": "cda3e4eec40ed574ccb888ddc05d00378a14d4d6",
+        "rev": "a3c4241f38ad09db605deb003fa5d8ed4aade1a6",
         "type": "github"
       }
     },
