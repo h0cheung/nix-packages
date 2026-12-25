@@ -132,8 +132,14 @@ stdenvNoCC.mkDerivation {
           --replace-fail /usr/lib/denial-apps/ "$out/lib/denial-apps/"
       fi
     done
+    for service in "$out/share/dbus-1/services/"*.service "$out/share/dbus-1/system-services/"*.service; do
+      if [ -f "$service" ]; then
+        substituteInPlace "$service" \
+          --replace-quiet /usr/lib/denial-apps/ "$out/lib/denial-apps/"
+      fi
+    done
     if grep -REn --include='*.desktop' --include='*.service' \
-      /usr/lib/denial-apps/ "$out/share/applications" "$out/lib/systemd" 2>/dev/null; then
+      /usr/lib/denial-apps/ "$out/share/applications" "$out/lib/systemd" "$out/share/dbus-1" 2>/dev/null; then
       echo "error: unrewritten /usr/lib/denial-apps/ references above" >&2
       exit 1
     fi
@@ -141,7 +147,11 @@ stdenvNoCC.mkDerivation {
   '';
 
   postFixup = ''
-    autoPatchelf "$out/lib/denial-apps"
+    for dir in "$out/bin" "$out/lib/denial-apps"; do
+      if [ -d "$dir" ]; then
+        autoPatchelf "$dir"
+      fi
+    done
   '';
 
   meta = {

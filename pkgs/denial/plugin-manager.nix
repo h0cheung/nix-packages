@@ -6,6 +6,7 @@
   fetchurl,
   dpkg,
   autoPatchelfHook,
+  python3,
   coreutils,
   fontconfig,
   gitMinimal,
@@ -44,11 +45,13 @@ stdenvNoCC.mkDerivation {
   dontUnpack = true;
   dontConfigure = true;
   dontBuild = true;
+  dontAutoPatchelf = true;
   dontStrip = true;
 
   nativeBuildInputs = [
     dpkg
     autoPatchelfHook
+    python3
   ];
 
   buildInputs = [
@@ -73,6 +76,40 @@ stdenvNoCC.mkDerivation {
     runHook postInstall
   '';
 
+  postFixup = ''
+    autoPatchelf "$out"
+    python3 - "$out/lib/denial/plugin-build-kit" <<'PY'
+    import hashlib
+    import json
+    import os
+    import pathlib
+    import sys
+
+    kit_dir = pathlib.Path(sys.argv[1])
+    kit_json = kit_dir / "kit.json"
+    manifest = json.loads(kit_json.read_text())
+
+    def sha256_file(path: pathlib.Path) -> str:
+        digest = hashlib.sha256()
+        with path.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+
+    manifest["files"] = {
+        str(p.relative_to(kit_dir)): sha256_file(p)
+        for p in sorted(kit_dir.rglob("*"))
+        if p.is_file() and not p.is_symlink() and p != kit_json
+    }
+    manifest["links"] = {
+        str(p.relative_to(kit_dir)): os.readlink(p)
+        for p in sorted(kit_dir.rglob("*"))
+        if p.is_symlink()
+    }
+    kit_json.write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n")
+    PY
+  '';
+
   doInstallCheck = true;
   installCheckPhase = ''
     runHook preInstallCheck
@@ -81,6 +118,18 @@ stdenvNoCC.mkDerivation {
     grep -F 'denial-plugins apply' help.txt
     test -x "$out/lib/denial/dart-sdk/bin/dart"
     test -f "$out/lib/denial/plugin-build-kit/kit.json"
+    python3 - "$out/lib/denial/plugin-build-kit" <<'PY'
+    import hashlib
+    import json
+    import pathlib
+    import sys
+
+    kit_dir = pathlib.Path(sys.argv[1])
+    manifest = json.loads((kit_dir / "kit.json").read_text())
+    for rel, expected in manifest["files"].items():
+        actual = hashlib.sha256((kit_dir / rel).read_bytes()).hexdigest()
+        assert actual == expected, f"kit.json hash mismatch for {rel}: {actual} != {expected}"
+    PY
     runHook postInstallCheck
   '';
 

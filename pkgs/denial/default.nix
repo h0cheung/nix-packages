@@ -185,11 +185,14 @@ stdenvNoCC.mkDerivation {
     test -s "$out/lib/denial/flutter/lib/libapp.so"
     test -s "$out/lib/denial/flutter/lib/libflutter_engine.so"
     test -f "$out/share/wayland-sessions/denial.desktop"
-    ! grep -rnF '/usr/bin/denial' \
+    if grep -rnF '/usr/bin/denial' \
       "$out/share/wayland-sessions" \
       "$out/share/applications" \
       "$out/share/dbus-1/services" \
-      "$out/lib/systemd/user"
+      "$out/lib/systemd/user"; then
+      echo "error: unrewritten /usr/bin/denial references above" >&2
+      exit 1
+    fi
     "$out/bin/denial-portal" --help >/dev/null
     runHook postInstallCheck
   '';
