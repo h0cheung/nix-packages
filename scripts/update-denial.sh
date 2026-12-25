@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Sync pkgs/denial/sources.json to the latest stable GitHub Release of denialwm/denial.
+# Sync pkgs/denial/sources.json to the latest non-draft GitHub Release of denialwm/denial
+# (including prereleases, since v0.7.x Public Beta releases are marked prerelease=true).
 # Reads official SHA256SUMS from the release and verifies all 6 Debian (.deb) assets
 # (denial, denial-flutter-engine, denial-plugin-manager for amd64 & arm64) before atomically updating.
 
@@ -18,19 +19,26 @@ if [[ -n "${GITHUB_TOKEN:-}" ]]; then
 fi
 
 echo "[denial-update] Querying latest GitHub Release for denialwm/denial..."
-RELEASE_JSON="$TMP_DIR/release.json"
+RELEASES_JSON="$TMP_DIR/releases.json"
 curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 30 \
   -H "Accept: application/vnd.github+json" \
   "${CURL_AUTH[@]}" \
-  "https://api.github.com/repos/denialwm/denial/releases/latest" -o "$RELEASE_JSON"
+  "https://api.github.com/repos/denialwm/denial/releases?per_page=10" -o "$RELEASES_JSON"
 
-TAG="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tag_name"])' "$RELEASE_JSON")"
+TAG="$(python3 - "$RELEASES_JSON" << 'PY'
+import json, re, sys
+releases = json.load(open(sys.argv[1], encoding="utf-8"))
+for r in releases:
+    if r.get("draft"):
+        continue
+    tag = r.get("tag_name", "")
+    if re.match(r"^v\d+\.\d+\.\d+$", tag):
+        print(tag)
+        sys.exit(0)
+raise SystemExit("[denial-update] Error: no matching vX.Y.Z release found")
+PY
+)"
 NEW_VERSION="${TAG#v}"
-
-if [[ ! "$NEW_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "[denial-update] Error: unexpected release tag '$TAG'" >&2
-  exit 1
-fi
 
 CURRENT_VERSION=""
 if [[ -f "$SOURCES_FILE" ]]; then
