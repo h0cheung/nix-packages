@@ -82,7 +82,7 @@ for attr in "${ATTRS[@]}"; do
 done
 
 echo "[ci-build] Building ${BUILD_REFS[*]}..."
-BUILT_OUTPUT="$(nix build --no-link --print-out-paths "${BUILD_REFS[@]}")"
+BUILT_OUTPUT="$(nix build -L --no-link --print-out-paths "${BUILD_REFS[@]}")"
 BUILT_PATHS=()
 while IFS= read -r line; do
   [[ -n "$line" ]] && BUILT_PATHS+=("$line")

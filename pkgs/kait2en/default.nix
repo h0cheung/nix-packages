@@ -49,7 +49,19 @@ let
     );
 
   # All out-of-tree T2 kernel modules (apple-t2-bridge, t2smc, t2bdrm, t2gmux, t2touchbar, etc.)
-  coreModules = pkgs.lib.mapAttrs (_: withKernelMakeFlags) (
+  coreModules = pkgs.lib.mapAttrs (
+    name: drv:
+    withKernelMakeFlags (
+      if name == "t2_precision_trackpad" then
+        drv.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [
+            ./t2-precision-trackpad-reenable-multitouch.patch
+          ];
+        })
+      else
+        drv
+    )
+  ) (
     onlyDrvs (
       callWithKernelStdenv "${inputs.kait2en}/modules" {
         inherit kernel;

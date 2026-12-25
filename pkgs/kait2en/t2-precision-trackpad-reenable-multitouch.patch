@@ -1,0 +1,127 @@
+--- a/t2_precision_trackpad.c
++++ b/t2_precision_trackpad.c
+@@ -26,10 +26,12 @@
+ 
+ #include <linux/hid.h>
+ #include <linux/input/mt.h>
++#include <linux/jiffies.h>
+ #include <linux/ktime.h>
+ #include <linux/module.h>
+ #include <linux/mutex.h>
+ #include <linux/slab.h>
++#include <linux/workqueue.h>
+ 
+ #include "hid-ids.h"
+ 
+@@ -316,9 +318,12 @@
+ 	struct input_dev *event_input;
+ 	struct t2_trackpad_geometry geometry;
+ 	struct mutex geometry_lock;
++	struct work_struct reenable_work;
++	unsigned long last_reenable_jiffies;
+ 	struct t2_force_management force;
+ 	struct t2_slot_hysteresis hysteresis[T2_MAX_CONTACTS];
+ 	u64 previous_frame_ns;
++	bool is_open;
+ 	bool force_trace_active;
+ 	bool dimensions_ready;
+ };
+@@ -556,6 +561,24 @@
+ 	return ret;
+ }
+ 
++static void t2_trackpad_reenable_work(struct work_struct *work)
++{
++	struct t2_trackpad *tp = container_of(work, struct t2_trackpad,
++					      reenable_work);
++	int ret;
++
++	if (!READ_ONCE(tp->is_open))
++		return;
++
++	ret = t2_trackpad_enable_multitouch(tp->hdev);
++	if (ret < 0)
++		dev_warn_ratelimited(&tp->hdev->dev,
++				     "could not re-enable multitouch (%d)\n", ret);
++	else
++		dev_info_ratelimited(&tp->hdev->dev,
++				     "re-enabled multitouch after boot-mouse fallback\n");
++}
++
+ static int t2_trackpad_get_geometry(struct t2_trackpad *tp,
+ 				    struct t2_trackpad_geometry *geometry)
+ {
+@@ -678,6 +701,8 @@
+ 	if (ret)
+ 		goto err_close;
+ 
++	WRITE_ONCE(tp->is_open, true);
++
+ 	return 0;
+ 
+ err_close:
+@@ -687,7 +712,12 @@
+ 
+ static void t2_trackpad_close(struct input_dev *input)
+ {
+-	hid_hw_close(input_get_drvdata(input));
++	struct hid_device *hdev = input_get_drvdata(input);
++	struct t2_trackpad *tp = hid_get_drvdata(hdev);
++
++	WRITE_ONCE(tp->is_open, false);
++	cancel_work_sync(&tp->reenable_work);
++	hid_hw_close(hdev);
+ }
+ 
+ static u32 t2_trackpad_touch_time_instability_q16(u64 elapsed_ns)
+@@ -890,12 +920,28 @@
+ 	int i;
+ 
+ 	/* The report is a mouse prefix followed by the vendor contact frame. */
+-	if (size < mouse_size || data[0] != T2_TRACKPAD_REPORT_ID)
++	if (size < 1 || data[0] != T2_TRACKPAD_REPORT_ID)
++		return 0;
++
++	/*
++	 * After lid-close or a T2 controller reset, the trackpad can fall back
++	 * to sending short boot-mouse Report 0x02 packets without the vendor
++	 * multitouch frame while the input device stays open. Re-send the
++	 * multitouch feature report asynchronously (at most once per second).
++	 */
++	if (size < mouse_size + frame_size) {
++		if (READ_ONCE(tp->is_open) &&
++		    time_after_eq(jiffies,
++				  READ_ONCE(tp->last_reenable_jiffies) + HZ)) {
++			WRITE_ONCE(tp->last_reenable_jiffies, jiffies);
++			schedule_work(&tp->reenable_work);
++		}
+ 		return 0;
++	}
+ 
+ 	data += mouse_size;
+ 	size -= mouse_size;
+-	if (size < frame_size || (size - frame_size) % finger_size)
++	if ((size - frame_size) % finger_size)
+ 		return 0;
+ 
+ 	frame = (const struct t2_trackpad_frame *)data;
+@@ -1053,6 +1099,8 @@
+ 
+ 	tp->hdev = hdev;
+ 	mutex_init(&tp->geometry_lock);
++	INIT_WORK(&tp->reenable_work, t2_trackpad_reenable_work);
++	tp->last_reenable_jiffies = jiffies - HZ;
+ 	hid_set_drvdata(hdev, tp);
+ 
+ 	ret = hid_parse(hdev);
+@@ -1104,6 +1152,10 @@
+ 
+ static void t2_trackpad_remove(struct hid_device *hdev)
+ {
++	struct t2_trackpad *tp = hid_get_drvdata(hdev);
++
++	WRITE_ONCE(tp->is_open, false);
++	cancel_work_sync(&tp->reenable_work);
+ 	hid_hw_stop(hdev);
+ }
+ 
