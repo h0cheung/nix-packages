@@ -72,6 +72,7 @@ jobs:
           nix flake update nixpkgs kait2en
           ./scripts/update-bun.sh
           ./scripts/update-paseo-bun.sh
+          ./scripts/update-mac-tahoe.sh
 
       - name: Upload locked snapshot for all platform builders
         uses: actions/upload-artifact@v4
@@ -190,6 +191,7 @@ jobs:
           ./scripts/ci-build-and-push.sh "iio-sensor-proxy-t2-x86_64-linux" "iio-sensor-proxy-t2"
           ./scripts/ci-build-and-push.sh "appmenu-gtk3-module-x86_64-linux" "appmenu-gtk3-module"
           ./scripts/ci-build-and-push.sh "macsimize6-x86_64-linux" "macsimize6"
+          ./scripts/ci-build-and-push.sh "mac-tahoe-x86_64-linux" "mac-tahoe" "mac-tahoe-apple-assets"
 
   # Dedicated runner for Paseo Bun AOT on x86_64-linux (RAM & disk headroom for Expo + Bun AOT)
   build-x86_64-linux-paseo-bun:
@@ -280,6 +282,7 @@ jobs:
           set -euo pipefail
           ./scripts/ci-build-and-push.sh "appmenu-gtk3-module-aarch64-linux" "appmenu-gtk3-module"
           ./scripts/ci-build-and-push.sh "macsimize6-aarch64-linux" "macsimize6"
+          ./scripts/ci-build-and-push.sh "mac-tahoe-aarch64-linux" "mac-tahoe" "mac-tahoe-apple-assets"
           ./scripts/ci-build-and-push.sh "paseo-bun-aarch64-linux" "paseo-bun"
 
   build-aarch64-darwin:

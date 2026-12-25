@@ -31,6 +31,12 @@
       url = "github:Ubiquitine/MACsimize6/v0.9.0";
       flake = false;
     };
+
+    mac-tahoe = {
+      # Automatically kept in sync with the latest Recommended release via scripts/update-mac-tahoe.sh
+      url = "github:lestercorderomurillo/macos-tahoe-liquid-kde/v0.116.2";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -42,6 +48,7 @@
       paseo-src,
       vala-panel-appmenu,
       macsimize6,
+      mac-tahoe,
     }@inputs:
     let
       supportedSystems = [
@@ -72,14 +79,21 @@
             inherit bun;
           };
 
-          linuxPackages = nixpkgs.lib.optionalAttrs isLinux {
-            appmenu-gtk3-module = pkgs.callPackage ./pkgs/appmenu-gtk3-module.nix {
-              src = vala-panel-appmenu;
-            };
-            macsimize6 = pkgs.callPackage ./pkgs/macsimize6.nix {
-              src = macsimize6;
-            };
-          };
+          linuxPackages = nixpkgs.lib.optionalAttrs isLinux (
+            let
+              macTahoePkgs = mac-tahoe.lib.mkPackages pkgs;
+            in
+            {
+              appmenu-gtk3-module = pkgs.callPackage ./pkgs/appmenu-gtk3-module.nix {
+                src = vala-panel-appmenu;
+              };
+              macsimize6 = pkgs.callPackage ./pkgs/macsimize6.nix {
+                src = macsimize6;
+              };
+              mac-tahoe = macTahoePkgs.default;
+              mac-tahoe-apple-assets = macTahoePkgs.apple-assets;
+            }
+          );
 
           kait2enSet =
             if isX86Linux then
