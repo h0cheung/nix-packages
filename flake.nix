@@ -72,14 +72,26 @@
             inherit bun;
           };
 
-          linuxPackages = nixpkgs.lib.optionalAttrs isLinux {
-            appmenu-gtk3-module = pkgs.callPackage ./pkgs/appmenu-gtk3-module.nix {
-              src = vala-panel-appmenu;
-            };
-            macsimize6 = pkgs.callPackage ./pkgs/macsimize6.nix {
-              src = macsimize6;
-            };
-          };
+          linuxPackages = nixpkgs.lib.optionalAttrs isLinux (
+            let
+              denial = pkgs.callPackage ./pkgs/denial { };
+            in
+            {
+              appmenu-gtk3-module = pkgs.callPackage ./pkgs/appmenu-gtk3-module.nix {
+                src = vala-panel-appmenu;
+              };
+              macsimize6 = pkgs.callPackage ./pkgs/macsimize6.nix {
+                src = macsimize6;
+              };
+              inherit denial;
+              denial-plugin-manager = pkgs.callPackage ./pkgs/denial/plugin-manager.nix {
+                inherit denial;
+              };
+            }
+            // nixpkgs.lib.optionalAttrs (system == "aarch64-linux") {
+              denial-apps = pkgs.callPackage ./pkgs/denial-apps { };
+            }
+          );
 
           kait2enSet =
             if isX86Linux then
@@ -150,6 +162,8 @@
             "t2bce_ave"
           ];
         };
+
+      nixosModules.denial = import ./pkgs/denial/module.nix { inherit self; };
 
       overlays.default = final: prev:
         let
