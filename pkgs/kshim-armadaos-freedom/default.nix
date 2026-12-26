@@ -138,7 +138,7 @@ PY
         echo "ERROR: undefined symbols in kShimC.elf" >&2
         exit 1
       fi
-      syms="$(${pkgs.stdenv.cc.bintools.bintools_bin}/bin/nm "$workdir/runtime/kShimC.elf")"
+      ${pkgs.stdenv.cc.bintools.bintools_bin}/bin/nm "$workdir/runtime/kShimC.elf" > "$workdir/kshim.syms"
       for sym in \
         kshim_disk_boot_stage \
         kshim_disk_boot_read_dir \
@@ -146,7 +146,7 @@ PY
         kshim_disk_manifest_verify \
         kshim_disk_entry_decode \
         br_ecdsa_i31_vrfy_asn1; do
-        echo "$syms" | grep -q " $sym\$" || { echo "Missing symbol: $sym" >&2; exit 1; }
+        grep -q " $sym\$" "$workdir/kshim.syms" || { echo "Missing symbol: $sym" >&2; exit 1; }
       done
 
       # 4. Build DiskLinux-capable MultiBootKernelPatcher & UnpackTool
