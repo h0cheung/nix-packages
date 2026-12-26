@@ -2,12 +2,14 @@
 set -euo pipefail
 
 # Sync flake.nix's `msime` input to the latest stable Linux GitHub release
-# (`linux-v*`, non-draft, non-prerelease) in metasequoiaime/msime.
+# (`linux-v*`, non-draft, non-prerelease) in metasequoiaime/msime and
+# verify/recompute pkgs/msime/pnpm-deps.hash via Nix's FOD builder.
 # Requires only bash, curl, and nix.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 FLAKE_FILE="$REPO_DIR/flake.nix"
+HASH_FILE="$REPO_DIR/pkgs/msime/pnpm-deps.hash"
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
@@ -60,3 +62,36 @@ if [[ "$NEW_TAG" != "$OLD_TAG" ]]; then
 else
   echo "[msime-update] msime already at latest stable Linux release: ${NEW_TAG}"
 fi
+
+CURRENT_HASH=""
+if [[ -f "$HASH_FILE" ]]; then
+  CURRENT_HASH="$(tr -d '[:space:]' < "$HASH_FILE")"
+fi
+if [[ -z "$CURRENT_HASH" ]]; then
+  CURRENT_HASH="sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+  printf '%s\n' "$CURRENT_HASH" > "$HASH_FILE"
+fi
+
+echo "[msime-update] Verifying msime desktop frontend pnpmDeps hash..."
+LOG_FILE="$TMP_DIR/pnpm-deps.log"
+set +e
+nix build --no-link "$REPO_DIR#msime.pnpmDeps" 2>&1 | tee "$LOG_FILE"
+RC=${PIPESTATUS[0]}
+set -e
+
+if [[ "$RC" -eq 0 ]]; then
+  echo "[msime-update] Current pnpm-deps.hash is valid (${CURRENT_HASH})."
+  exit 0
+fi
+
+GOT_HASH="$(grep -oE 'got:[[:space:]]+sha256-[A-Za-z0-9+/=]+' "$LOG_FILE" | tail -n 1 | awk '{print $2}' || true)"
+if [[ -z "$GOT_HASH" ]]; then
+  echo "[msime-update] Failed to determine pnpm-deps.hash." >&2
+  exit 1
+fi
+
+printf '%s\n' "$GOT_HASH" > "$HASH_FILE"
+echo "[msime-update] Updated pnpm-deps.hash -> ${GOT_HASH}"
+
+nix build --no-link "$REPO_DIR#msime.pnpmDeps"
+echo "[msime-update] Verified new pnpm-deps.hash successfully."
