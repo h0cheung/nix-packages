@@ -132,11 +132,28 @@
                 tb322fcPkgs = import ./pkgs/tb322fc {
                   inherit pkgs;
                   lib = nixpkgs.lib;
+                  inherit (armadaFreedomPkgs) armadaosFreedomSrc;
                   inherit (qcomMobilePkgs)
                     tb322fcLinuxSrc
                     libssc-qcom-mobile
                     thermald-qcom-mobile
+                    hexagonrpc-qcom-mobile
+                    iio-sensor-proxy-qcom-mobile
+                    plymouth-qcom-mobile
                     ;
+                };
+                kshimArmadaosPkgs = import ./pkgs/kshim-armadaos-freedom {
+                  inherit pkgs;
+                  lib = nixpkgs.lib;
+                  inherit (armadaFreedomPkgs) armadaosFreedomSrc;
+                };
+                phonewavePkgs = import ./pkgs/phonewave {
+                  inherit pkgs;
+                  lib = nixpkgs.lib;
+                };
+                droidloomPkgs = import ./pkgs/droidloom {
+                  inherit pkgs;
+                  lib = nixpkgs.lib;
                 };
                 armadaKernelPkgs = import ./pkgs/linux-armadaos-freedom {
                   inherit pkgs;
@@ -147,13 +164,29 @@
               in
               {
                 denial-apps = pkgs.callPackage ./pkgs/denial-apps { };
+                inherit (phonewavePkgs)
+                  phonewave-gatekeeper
+                  hapticd
+                  steinerd
+                  battery-stats
+                  screen-record
+                  weatherd
+                  phonewave-pushd
+                  aleph2
+                  ;
+                inherit (droidloomPkgs)
+                  droidloom
+                  droidloom-gapps
+                  ;
                 inherit (armadaFreedomPkgs)
-                  kshim-armada-freedom
                   umtp-responder-armada-freedom
                   freedom-usb-policy-armada-freedom
                   freedom-mtp-armada-freedom
                   freedom-diagnostics-armada-freedom
                   armada-powerd-armada-freedom
+                  ;
+                inherit (kshimArmadaosPkgs)
+                  kshim-armadaos-freedom
                   ;
                 inherit (qcomMobilePkgs)
                   fastrpc-qcom-mobile
@@ -163,6 +196,7 @@
                   libva-v4l2-iris-qcom-mobile
                   mesa-qcom-mobile
                   libcamera-qcom-mobile
+                  plymouth-qcom-mobile
                   thermald-qcom-mobile
                   networkmanager-qcom-mobile
                   wpa_supplicant-qcom-mobile
@@ -173,6 +207,8 @@
                   tb322fc-sensors
                   tb322fc-plymouth
                   tb322fc-cdsp
+                  tb322fc-audio-ucm
+                  tb322fc-firmware
                   ;
                 inherit (armadaKernelPkgs)
                   linux-armadaos-freedom

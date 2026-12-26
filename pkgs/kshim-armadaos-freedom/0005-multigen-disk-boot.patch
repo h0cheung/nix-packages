@@ -1,0 +1,762 @@
+diff --git a/src/arch/arm64/boot_disk_native.c b/src/arch/arm64/boot_disk_native.c
+index dd81063..ac3ad0f 100644
+--- a/src/arch/arm64/boot_disk_native.c
++++ b/src/arch/arm64/boot_disk_native.c
+@@ -6,6 +6,7 @@
+ #include <stdbool.h>
+ #include <stddef.h>
+ #include <stdint.h>
++#include <stdio.h>
+ #include <string.h>
+ 
+ #include "boot_ext4.h"
+@@ -78,6 +79,10 @@ static int kshim_boot_native_verify_and_read(struct kshim_boot_native_ctx *ctx,
+     if (rc != KSHIM_STORAGE_OK)
+         return rc;
+ 
++    const char *gen_dir = (ctx->entry->gen_dir[0] != '\0')
++                              ? ctx->entry->gen_dir
++                              : (ctx->entry->recovery ? "recovery" : "boot");
++
+     /*
+      * Read the deployment binding from the verified boot filesystem
+      * before loading the large payload. Uses a fixed-size stack buffer
+@@ -86,14 +91,17 @@ static int kshim_boot_native_verify_and_read(struct kshim_boot_native_ctx *ctx,
+      */
+     {
+         uint8_t binding_bytes[KSHIM_DISK_BINDING_BYTES];
++        char binding_path[128];
++        int plen;
+         size_t actual = 0;
+ 
+         memset(binding_bytes, 0, sizeof(binding_bytes));
++        plen = snprintf(binding_path, sizeof(binding_path),
++                        "/armada/%s/binding.bin", gen_dir);
++        if (plen <= 0 || (size_t)plen >= sizeof(binding_path))
++            return KSHIM_STORAGE_FORMAT;
+ 
+-        rc = kshim_ext4_read_file(dev, &part,
+-                                  ctx->entry->recovery
+-                                      ? "/armada/recovery/binding.bin"
+-                                      : "/armada/boot/binding.bin",
++        rc = kshim_ext4_read_file(dev, &part, binding_path,
+                                   binding_bytes, sizeof(binding_bytes),
+                                   &actual, ctx->scratch,
+                                   ctx->scratch_bytes);
+@@ -112,12 +120,12 @@ static int kshim_boot_native_verify_and_read(struct kshim_boot_native_ctx *ctx,
+     /* Signature verify, one authenticated DTB read into dtb_scratch,
+      * placement callback, then payload reads into final buffers. Never
+      * publish the manifest or binding until this returns success. */
+-    rc = kshim_disk_boot_read(dev, &part, ctx->public_key, ctx->board,
+-                              ctx->entry->recovery,
+-                              ctx->dtb_scratch, ctx->dtb_scratch_bytes,
+-                              ctx->place, ctx->place_ctx,
+-                              ctx->buffers, &ctx->manifest,
+-                              ctx->scratch, ctx->scratch_bytes);
++    rc = kshim_disk_boot_read_dir(dev, &part, ctx->public_key, ctx->board,
++                                  gen_dir,
++                                  ctx->dtb_scratch, ctx->dtb_scratch_bytes,
++                                  ctx->place, ctx->place_ctx,
++                                  ctx->buffers, &ctx->manifest,
++                                  ctx->scratch, ctx->scratch_bytes);
+     if (rc != 0)
+         return rc;
+ 
+@@ -209,6 +217,141 @@ int kshim_disk_boot_recovery_available(const struct kshim_disk_entry *entry,
+     return p.available ? 1 : 0;
+ }
+ 
++static bool kshim_native_gen_dir_ok(const char *s, size_t len)
++{
++    size_t i;
++
++    if (len == 0 || len >= 64u)
++        return false;
++    if ((len == 1u && s[0] == '.') ||
++        (len == 2u && s[0] == '.' && s[1] == '.'))
++        return false;
++    for (i = 0; i < len; i++) {
++        char c = s[i];
++        bool ok = (c >= 'A' && c <= 'Z') ||
++                  (c >= 'a' && c <= 'z') ||
++                  (c >= '0' && c <= '9') ||
++                  c == '.' || c == '_' || c == '-';
++        if (!ok)
++            return false;
++    }
++    return true;
++}
++
++struct kshim_boot_gens_ctx {
++    const struct kshim_disk_entry *entry;
++    struct kshim_disk_gen *out_gens;
++    size_t max_gens;
++    size_t count;
++    void *scratch;
++    size_t scratch_bytes;
++};
++
++static int kshim_boot_gens_probe(const struct kshim_blockdev *dev,
++                                 void *opaque)
++{
++    struct kshim_boot_gens_ctx *p = opaque;
++    struct kshim_partition part;
++    char buf[2048];
++    size_t actual = 0;
++    size_t pos = 0;
++    int rc;
++
++    if (p == NULL || dev == NULL || p->entry == NULL || p->out_gens == NULL ||
++        p->max_gens == 0 || p->scratch == NULL || p->scratch_bytes == 0)
++        return KSHIM_STORAGE_ARG;
++
++    rc = kshim_boot_native_resolve_boot_part(p->entry, dev, &part,
++                                             p->scratch, p->scratch_bytes);
++    if (rc != KSHIM_STORAGE_OK)
++        return rc;
++
++    memset(buf, 0, sizeof(buf));
++    rc = kshim_ext4_read_file(dev, &part, "/armada/generations.txt",
++                              buf, sizeof(buf) - 1u, &actual,
++                              p->scratch, p->scratch_bytes);
++    if (rc != 0 || actual == 0)
++        return rc;
++    buf[actual] = '\0';
++
++    while (pos < actual && p->count < p->max_gens) {
++        size_t line_start = pos;
++        size_t line_end;
++        const char *sep = NULL;
++        size_t dir_len;
++        const char *lbl;
++        size_t lbl_len;
++
++        while (pos < actual && buf[pos] != '\n')
++            pos++;
++        line_end = pos;
++        if (pos < actual && buf[pos] == '\n')
++            pos++;
++        while (line_end > line_start &&
++               (buf[line_end - 1u] == '\r' || buf[line_end - 1u] == ' '))
++            line_end--;
++        if (line_end <= line_start || buf[line_start] == '#')
++            continue;
++
++        sep = memchr(buf + line_start, '|', line_end - line_start);
++        if (sep != NULL) {
++            dir_len = (size_t)(sep - (buf + line_start));
++            lbl = sep + 1;
++            lbl_len = (size_t)((buf + line_end) - lbl);
++        } else {
++            dir_len = line_end - line_start;
++            lbl = buf + line_start;
++            lbl_len = dir_len;
++        }
++        if (!kshim_native_gen_dir_ok(buf + line_start, dir_len))
++            continue;
++
++        memset(&p->out_gens[p->count], 0, sizeof(p->out_gens[p->count]));
++        memcpy(p->out_gens[p->count].dir, buf + line_start, dir_len);
++        p->out_gens[p->count].dir[dir_len] = '\0';
++        if (lbl_len == 0) {
++            lbl = p->out_gens[p->count].dir;
++            lbl_len = dir_len;
++        }
++        if (lbl_len >= sizeof(p->out_gens[p->count].label))
++            lbl_len = sizeof(p->out_gens[p->count].label) - 1u;
++        memcpy(p->out_gens[p->count].label, lbl, lbl_len);
++        p->out_gens[p->count].label[lbl_len] = '\0';
++        p->count++;
++    }
++
++    return KSHIM_STORAGE_OK;
++}
++
++size_t kshim_disk_boot_read_generations(const struct kshim_disk_entry *entry,
++                                        struct kshim_disk_gen *out_gens,
++                                        size_t max_gens,
++                                        void *scratch,
++                                        size_t scratch_bytes)
++{
++    struct kshim_boot_gens_ctx p;
++    int rc;
++
++    if (entry == NULL || out_gens == NULL || max_gens == 0 ||
++        scratch == NULL || scratch_bytes == 0)
++        return 0;
++
++    memset(&p, 0, sizeof(p));
++    p.entry = entry;
++    p.out_gens = out_gens;
++    p.max_gens = max_gens > KSHIM_MAX_DISK_GENERATIONS
++                     ? KSHIM_MAX_DISK_GENERATIONS
++                     : max_gens;
++    p.count = 0;
++    p.scratch = scratch;
++    p.scratch_bytes = scratch_bytes;
++
++    rc = storage_settings_native_read_boot(kshim_boot_gens_probe, &p);
++    if (rc != 0)
++        return 0;
++    return p.count;
++}
++
+ int kshim_disk_boot_native_read(const struct kshim_disk_entry *entry,
+                                 const uint8_t public_key[65],
+                                 uint32_t board,
+diff --git a/src/core/boot_disk_entry.c b/src/core/boot_disk_entry.c
+index 9e9f8bb..47317bb 100644
+--- a/src/core/boot_disk_entry.c
++++ b/src/core/boot_disk_entry.c
+@@ -66,6 +66,7 @@ int kshim_disk_entry_decode(const void *data, size_t bytes,
+         return -1;
+     }
+ 
++    memset(&entry, 0, sizeof(entry));
+     entry.diagnostic = (diagnostic != 0u);
+     entry.recovery = false;
+     memcpy(entry.boot_uuid, p + 16, 16u);
+diff --git a/src/core/boot_disk_load.c b/src/core/boot_disk_load.c
+index 4ce84a3..43b577e 100644
+--- a/src/core/boot_disk_load.c
++++ b/src/core/boot_disk_load.c
+@@ -4,6 +4,7 @@
+ #include "boot_ext4.h"
+ 
+ #include <bearssl_hash.h>
++#include <stdio.h>
+ #include <string.h>
+ #include <stdint.h>
+ #include <stddef.h>
+@@ -14,90 +15,42 @@
+ #define KSHIM_BOARD_TB323FU     2u
+ #define KSHIM_BOARD_TB710FU     3u
+ 
+-struct kshim_board_paths {
+-    uint32_t board;
+-    const char *manifest;
+-    const char *manifest_sig;
+-    const char *dtb;
+-};
+-
+-static const struct kshim_board_paths kshim_board_table[] = {
+-    {
+-        KSHIM_BOARD_TB322FC,
+-        "/armada/boot/TB322FC/manifest.bin",
+-        "/armada/boot/TB322FC/manifest.sig",
+-        "/armada/boot/TB322FC/board.dtb",
+-    },
+-    {
+-        KSHIM_BOARD_TB323FU,
+-        "/armada/boot/TB323FU/manifest.bin",
+-        "/armada/boot/TB323FU/manifest.sig",
+-        "/armada/boot/TB323FU/board.dtb",
+-    },
+-    {
+-        KSHIM_BOARD_TB710FU,
+-        "/armada/boot/TB710FU/manifest.bin",
+-        "/armada/boot/TB710FU/manifest.sig",
+-        "/armada/boot/TB710FU/board.dtb",
+-    },
+-};
+-
+-static const struct kshim_board_paths kshim_board_table_recovery[] = {
+-    {
+-        KSHIM_BOARD_TB322FC,
+-        "/armada/recovery/TB322FC/manifest.bin",
+-        "/armada/recovery/TB322FC/manifest.sig",
+-        "/armada/recovery/TB322FC/board.dtb",
+-    },
+-    {
+-        KSHIM_BOARD_TB323FU,
+-        "/armada/recovery/TB323FU/manifest.bin",
+-        "/armada/recovery/TB323FU/manifest.sig",
+-        "/armada/recovery/TB323FU/board.dtb",
+-    },
+-    {
+-        KSHIM_BOARD_TB710FU,
+-        "/armada/recovery/TB710FU/manifest.bin",
+-        "/armada/recovery/TB710FU/manifest.sig",
+-        "/armada/recovery/TB710FU/board.dtb",
+-    },
+-};
+-
+-#define KSHIM_KERNEL_PATH          "/armada/boot/kernel.img"
+-#define KSHIM_INITRD_PATH          "/armada/boot/initramfs.img"
+-#define KSHIM_KERNEL_RECOVERY_PATH  "/armada/recovery/kernel.img"
+-#define KSHIM_INITRD_RECOVERY_PATH  "/armada/recovery/initramfs.img"
+-
+-struct kshim_boot_dir_paths {
+-    const char *kernel;
+-    const char *initrd;
+-};
+-
+-static const struct kshim_boot_dir_paths kshim_boot_dir_normal = {
+-    KSHIM_KERNEL_PATH,
+-    KSHIM_INITRD_PATH,
+-};
+-
+-static const struct kshim_boot_dir_paths kshim_boot_dir_recovery = {
+-    KSHIM_KERNEL_RECOVERY_PATH,
+-    KSHIM_INITRD_RECOVERY_PATH,
+-};
++static const char *kshim_board_model_name(uint32_t board)
++{
++    switch (board) {
++    case KSHIM_BOARD_TB322FC:
++        return "TB322FC";
++    case KSHIM_BOARD_TB323FU:
++        return "TB323FU";
++    case KSHIM_BOARD_TB710FU:
++        return "TB710FU";
++    default:
++        return NULL;
++    }
++}
+ 
+-static const struct kshim_board_paths *kshim_board_lookup(uint32_t board, bool recovery)
++static bool kshim_gen_dir_valid(const char *s)
+ {
+-    const struct kshim_board_paths *table =
+-        recovery ? kshim_board_table_recovery : kshim_board_table;
+-    size_t count = recovery
+-        ? sizeof(kshim_board_table_recovery) / sizeof(kshim_board_table_recovery[0])
+-        : sizeof(kshim_board_table) / sizeof(kshim_board_table[0]);
+-    size_t i;
++    size_t len = 0;
+ 
+-    for (i = 0; i < count; i++) {
+-        if (table[i].board == board) {
+-            return &table[i];
++    if (s == NULL || s[0] == '\0') {
++        return false;
++    }
++    if ((s[0] == '.' && s[1] == '\0') ||
++        (s[0] == '.' && s[1] == '.' && s[2] == '\0')) {
++        return false;
++    }
++    for (; s[len] != '\0'; len++) {
++        char c = s[len];
++        bool ok = (c >= 'A' && c <= 'Z') ||
++                  (c >= 'a' && c <= 'z') ||
++                  (c >= '0' && c <= '9') ||
++                  c == '.' || c == '_' || c == '-';
++        if (!ok || len >= 63u) {
++            return false;
+         }
+     }
+-    return NULL;
++    return len > 0;
+ }
+ 
+ static int read_hashed(const struct kshim_blockdev *dev,
+@@ -141,27 +94,32 @@ static int read_hashed(const struct kshim_blockdev *dev,
+     return 0;
+ }
+ 
+-int kshim_disk_boot_read(const struct kshim_blockdev *dev,
+-                         const struct kshim_partition *part,
+-                         const uint8_t public_key[65],
+-                         uint32_t board,
+-                         bool recovery,
+-                         void *dtb_scratch,
+-                         size_t dtb_scratch_bytes,
+-                         kshim_disk_boot_place_fn place,
+-                         void *place_ctx,
+-                         struct kshim_disk_boot_buffers *buffers,
+-                         struct kshim_disk_manifest *out_manifest,
+-                         void *scratch,
+-                         size_t scratch_bytes)
++int kshim_disk_boot_read_dir(const struct kshim_blockdev *dev,
++                             const struct kshim_partition *part,
++                             const uint8_t public_key[65],
++                             uint32_t board,
++                             const char *gen_dir,
++                             void *dtb_scratch,
++                             size_t dtb_scratch_bytes,
++                             kshim_disk_boot_place_fn place,
++                             void *place_ctx,
++                             struct kshim_disk_boot_buffers *buffers,
++                             struct kshim_disk_manifest *out_manifest,
++                             void *scratch,
++                             size_t scratch_bytes)
+ {
+     uint8_t manifest_raw[KSHIM_DISK_MANIFEST_WIRE_BYTES];
+     uint8_t manifest_sig[KSHIM_MANIFEST_SIG_MAX];
++    char manifest_path[128];
++    char manifest_sig_path[128];
++    char dtb_path[128];
++    char kernel_path[128];
++    char initrd_path[128];
+     size_t sig_actual = 0;
+     size_t manifest_actual = 0;
+     struct kshim_disk_manifest verified;
+-    const struct kshim_board_paths *paths;
+-    const struct kshim_boot_dir_paths *dir;
++    const char *model;
++    int plen;
+     int rc;
+ 
+     if (out_manifest == NULL) {
+@@ -179,14 +137,38 @@ int kshim_disk_boot_read(const struct kshim_blockdev *dev,
+         return KSHIM_STORAGE_CRC;
+     }
+ 
+-    paths = kshim_board_lookup(board, recovery);
+-    if (paths == NULL) {
++    model = kshim_board_model_name(board);
++    if (model == NULL || !kshim_gen_dir_valid(gen_dir)) {
+         return KSHIM_STORAGE_CRC;
+     }
+ 
+-    dir = recovery ? &kshim_boot_dir_recovery : &kshim_boot_dir_normal;
++    plen = snprintf(manifest_path, sizeof(manifest_path),
++                    "/armada/%s/%s/manifest.bin", gen_dir, model);
++    if (plen <= 0 || (size_t)plen >= sizeof(manifest_path)) {
++        return KSHIM_STORAGE_CRC;
++    }
++    plen = snprintf(manifest_sig_path, sizeof(manifest_sig_path),
++                    "/armada/%s/%s/manifest.sig", gen_dir, model);
++    if (plen <= 0 || (size_t)plen >= sizeof(manifest_sig_path)) {
++        return KSHIM_STORAGE_CRC;
++    }
++    plen = snprintf(dtb_path, sizeof(dtb_path),
++                    "/armada/%s/%s/board.dtb", gen_dir, model);
++    if (plen <= 0 || (size_t)plen >= sizeof(dtb_path)) {
++        return KSHIM_STORAGE_CRC;
++    }
++    plen = snprintf(kernel_path, sizeof(kernel_path),
++                    "/armada/%s/kernel.img", gen_dir);
++    if (plen <= 0 || (size_t)plen >= sizeof(kernel_path)) {
++        return KSHIM_STORAGE_CRC;
++    }
++    plen = snprintf(initrd_path, sizeof(initrd_path),
++                    "/armada/%s/initramfs.img", gen_dir);
++    if (plen <= 0 || (size_t)plen >= sizeof(initrd_path)) {
++        return KSHIM_STORAGE_CRC;
++    }
+ 
+-    rc = kshim_ext4_read_file(dev, part, paths->manifest,
++    rc = kshim_ext4_read_file(dev, part, manifest_path,
+                               manifest_raw, sizeof(manifest_raw),
+                               &manifest_actual, scratch, scratch_bytes);
+     if (rc != 0) {
+@@ -196,7 +178,7 @@ int kshim_disk_boot_read(const struct kshim_blockdev *dev,
+         return KSHIM_STORAGE_CRC;
+     }
+ 
+-    rc = kshim_ext4_read_file(dev, part, paths->manifest_sig,
++    rc = kshim_ext4_read_file(dev, part, manifest_sig_path,
+                               manifest_sig, sizeof(manifest_sig),
+                               &sig_actual, scratch, scratch_bytes);
+     if (rc != 0) {
+@@ -223,7 +205,7 @@ int kshim_disk_boot_read(const struct kshim_blockdev *dev,
+     /* Authenticate the board DTB exactly once, into dtb_scratch, before any
+      * placement decision. The bytes in dtb_scratch are the only DTB source
+      * the placement callback may rely on. */
+-    rc = read_hashed(dev, part, paths->dtb, dtb_scratch,
++    rc = read_hashed(dev, part, dtb_path, dtb_scratch,
+                      (size_t)verified.dtb_bytes,
+                      verified.dtb_sha256, scratch, scratch_bytes);
+     if (rc != 0) {
+@@ -253,9 +235,7 @@ int kshim_disk_boot_read(const struct kshim_blockdev *dev,
+ 
+     /* Reject null/overflow/overlap using the verified byte ranges before any
+      * payload read. Capacities keep their meaning; overlaps are checked
+-     * pairwise over the actual verified lengths as uintptr_t. The three paths
+-     * are disjoint exact board paths proven by code (distinct board table
+-     * entries and fixed kernel/initrd paths), so buffers must be disjoint. */
++     * pairwise over the actual verified lengths as uintptr_t. */
+     {
+         uintptr_t k = (uintptr_t)buffers->kernel;
+         uintptr_t i = (uintptr_t)buffers->initrd;
+@@ -282,14 +262,14 @@ int kshim_disk_boot_read(const struct kshim_blockdev *dev,
+         }
+     }
+ 
+-    rc = read_hashed(dev, part, dir->kernel, buffers->kernel,
++    rc = read_hashed(dev, part, kernel_path, buffers->kernel,
+                      (size_t)verified.kernel_bytes,
+                      verified.kernel_sha256, scratch, scratch_bytes);
+     if (rc != 0) {
+         return rc;
+     }
+ 
+-    rc = read_hashed(dev, part, dir->initrd, buffers->initrd,
++    rc = read_hashed(dev, part, initrd_path, buffers->initrd,
+                      (size_t)verified.initrd_bytes,
+                      verified.initrd_sha256, scratch, scratch_bytes);
+     if (rc != 0) {
+@@ -302,3 +282,24 @@ int kshim_disk_boot_read(const struct kshim_blockdev *dev,
+     *out_manifest = verified;
+     return 0;
+ }
++
++int kshim_disk_boot_read(const struct kshim_blockdev *dev,
++                         const struct kshim_partition *part,
++                         const uint8_t public_key[65],
++                         uint32_t board,
++                         bool recovery,
++                         void *dtb_scratch,
++                         size_t dtb_scratch_bytes,
++                         kshim_disk_boot_place_fn place,
++                         void *place_ctx,
++                         struct kshim_disk_boot_buffers *buffers,
++                         struct kshim_disk_manifest *out_manifest,
++                         void *scratch,
++                         size_t scratch_bytes)
++{
++    return kshim_disk_boot_read_dir(dev, part, public_key, board,
++                                    recovery ? "recovery" : "boot",
++                                    dtb_scratch, dtb_scratch_bytes,
++                                    place, place_ctx, buffers,
++                                    out_manifest, scratch, scratch_bytes);
++}
+diff --git a/src/core/main.c b/src/core/main.c
+index a748488..b6a72c4 100644
+--- a/src/core/main.c
++++ b/src/core/main.c
+@@ -346,7 +346,8 @@ static uint32_t unique_disk_diagnostic_index(const MANIFEST_VIEW *view, uint64_t
+ static uint32_t select_image(const MANIFEST_VIEW *view, uint64_t fdt, uint64_t linux_base,
+                              const struct device_info *info, uint32_t next_action,
+                              bool *one_shot, uint32_t *boot_target,
+-                             uint32_t diagnostic_index, bool *recovery_selected)
++                             uint32_t diagnostic_index, bool *recovery_selected,
++                             char selected_gen_dir[64])
+ {
+     uint32_t indexes[MANIFEST_MAX_ENTRIES];
+     char labels[MANIFEST_MAX_ENTRIES][96];
+@@ -358,6 +359,13 @@ static uint32_t select_image(const MANIFEST_VIEW *view, uint64_t fdt, uint64_t l
+ #endif
+     uint64_t advanced_mask = 0;
+     size_t count = 0, initial = 0, selected = 0;
++#if defined(KSHIM_DISK_BOOT) && KSHIM_DISK_BOOT
++    char gen_dirs[MANIFEST_MAX_ENTRIES][64];
++    bool is_disk_gen[MANIFEST_MAX_ENTRIES];
++    size_t disk_menu_slot = MANIFEST_MAX_ENTRIES;
++    memset(gen_dirs, 0, sizeof(gen_dirs));
++    memset(is_disk_gen, 0, sizeof(is_disk_gen));
++#endif
+ #if defined(CONFIG_KSHIM_MENU_SESSION_SETTINGS) && CONFIG_KSHIM_MENU_SESSION_SETTINGS && \
+     defined(CONFIG_KSHIM_MENU_ADVANCED_ACTIONS) && CONFIG_KSHIM_MENU_ADVANCED_ACTIONS && \
+     defined(KSHIM_DISK_BOOT) && KSHIM_DISK_BOOT
+@@ -367,6 +375,8 @@ static uint32_t select_image(const MANIFEST_VIEW *view, uint64_t fdt, uint64_t l
+     memset(recovery_uuid, 0, sizeof(recovery_uuid));
+ #endif
+     *recovery_selected = false;
++    if (selected_gen_dir != NULL)
++        selected_gen_dir[0] = '\0';
+     for (uint32_t i = 0; i + 1 < view->manifest->header.entry_count; ++i) {
+         const MANIFEST_ENTRY *entry = view->entries[i];
+         if (!(entry->flags & MF_ENTRY_FLAG_EXECUTABLE)) continue;
+@@ -436,6 +446,7 @@ static uint32_t select_image(const MANIFEST_VIEW *view, uint64_t fdt, uint64_t l
+     defined(CONFIG_KSHIM_MENU_ADVANCED_ACTIONS) && CONFIG_KSHIM_MENU_ADVANCED_ACTIONS
+                     if (device_board_has_disk_boot(info->board)) {
+                         recovery_candidate = i;
++                        disk_menu_slot = count;
+                         memcpy(recovery_uuid, disk_entry.boot_uuid, sizeof(recovery_uuid));
+                         ++recovery_count;
+                     }
+@@ -495,27 +506,60 @@ static uint32_t select_image(const MANIFEST_VIEW *view, uint64_t fdt, uint64_t l
+             memcmp(rec_disk_entry.boot_uuid, recovery_uuid,
+                    sizeof(recovery_uuid)) == 0) {
+             _Alignas(64) uint8_t recovery_scratch[KSHIM_EXT4_SCRATCH_BYTES];
+-            int available = kshim_disk_boot_recovery_available(&rec_disk_entry,
+-                                   recovery_scratch,
+-                                   sizeof(recovery_scratch));
++            struct kshim_disk_gen disk_gens[KSHIM_MAX_DISK_GENERATIONS];
++            size_t gen_count = kshim_disk_boot_read_generations(
++                &rec_disk_entry, disk_gens, KSHIM_MAX_DISK_GENERATIONS,
++                recovery_scratch, sizeof(recovery_scratch));
+             if (!storage_settings_native_handoff_safe()) {
+                 __asm__ volatile("msr daifset, #0xf" ::: "memory");
+                 for (;;) __asm__ volatile("wfe");
+             }
+-            if (available) {
+-                advanced_mask |= UINT64_C(1) << count;
+-                indexes[count] = recovery_candidate;
+-                memcpy(labels[count], rec_entry->name,
+-                       rec_entry->name_len < sizeof(labels[0]) ?
+-                           rec_entry->name_len : sizeof(labels[0]) - 1);
+-                size_t rec_n = rec_entry->name_len < sizeof(labels[0]) ?
+-                    rec_entry->name_len : sizeof(labels[0]) - 1;
+-                labels[count][rec_n] = 0;
+-                names[count] = labels[count];
+-                descriptions[count] = KSHIM_MENU_DESC_INTERNAL;
+-                roles[count] = KSHIM_MENU_ROLE_LINUX_ROLLBACK;
+-                payload_boards[count] = info->board;
+-                ++count;
++            if (gen_count > 0 && disk_menu_slot < count) {
++                /* Populate main entry with generation 0 and expose older generations directly in the menu list. */
++                memcpy(labels[disk_menu_slot], disk_gens[0].label, sizeof(labels[0]));
++                labels[disk_menu_slot][sizeof(labels[0]) - 1u] = '\0';
++                names[disk_menu_slot] = labels[disk_menu_slot];
++                roles[disk_menu_slot] = KSHIM_MENU_ROLE_UNKNOWN;
++                is_disk_gen[disk_menu_slot] = true;
++                memcpy(gen_dirs[disk_menu_slot], disk_gens[0].dir, sizeof(gen_dirs[0]));
++                gen_dirs[disk_menu_slot][sizeof(gen_dirs[0]) - 1u] = '\0';
++
++                for (size_t g = 1; g < gen_count && count < MANIFEST_MAX_ENTRIES; ++g) {
++                    indexes[count] = recovery_candidate;
++                    memcpy(labels[count], disk_gens[g].label, sizeof(labels[0]));
++                    labels[count][sizeof(labels[0]) - 1u] = '\0';
++                    names[count] = labels[count];
++                    descriptions[count] = KSHIM_MENU_DESC_INTERNAL;
++                    roles[count] = KSHIM_MENU_ROLE_UNKNOWN;
++                    payload_boards[count] = info->board;
++                    is_disk_gen[count] = true;
++                    memcpy(gen_dirs[count], disk_gens[g].dir, sizeof(gen_dirs[0]));
++                    gen_dirs[count][sizeof(gen_dirs[0]) - 1u] = '\0';
++                    ++count;
++                }
++            } else {
++                int available = kshim_disk_boot_recovery_available(&rec_disk_entry,
++                                       recovery_scratch,
++                                       sizeof(recovery_scratch));
++                if (!storage_settings_native_handoff_safe()) {
++                    __asm__ volatile("msr daifset, #0xf" ::: "memory");
++                    for (;;) __asm__ volatile("wfe");
++                }
++                if (available) {
++                    advanced_mask |= UINT64_C(1) << count;
++                    indexes[count] = recovery_candidate;
++                    memcpy(labels[count], rec_entry->name,
++                           rec_entry->name_len < sizeof(labels[0]) ?
++                               rec_entry->name_len : sizeof(labels[0]) - 1);
++                    size_t rec_n = rec_entry->name_len < sizeof(labels[0]) ?
++                        rec_entry->name_len : sizeof(labels[0]) - 1;
++                    labels[count][rec_n] = 0;
++                    names[count] = labels[count];
++                    descriptions[count] = KSHIM_MENU_DESC_INTERNAL;
++                    roles[count] = KSHIM_MENU_ROLE_LINUX_ROLLBACK;
++                    payload_boards[count] = info->board;
++                    ++count;
++                }
+             }
+         }
+     }
+@@ -534,6 +578,15 @@ static uint32_t select_image(const MANIFEST_VIEW *view, uint64_t fdt, uint64_t l
+     *boot_target=roles[selected]==KSHIM_MENU_ROLE_ANDROID ? 1u :
+                  roles[selected]==KSHIM_MENU_ROLE_INTERNAL ? 2u :
+                  roles[selected]==KSHIM_MENU_ROLE_TF ? 3u : 0u;
++#if defined(KSHIM_DISK_BOOT) && KSHIM_DISK_BOOT
++    if (is_disk_gen[selected]) {
++        *boot_target = 2u;
++        if (selected_gen_dir != NULL) {
++            memcpy(selected_gen_dir, gen_dirs[selected], 64u);
++            selected_gen_dir[63] = '\0';
++        }
++    }
++#endif
+ #if defined(CONFIG_KSHIM_MENU_SESSION_SETTINGS) && CONFIG_KSHIM_MENU_SESSION_SETTINGS && \
+     defined(CONFIG_KSHIM_MENU_ADVANCED_ACTIONS) && CONFIG_KSHIM_MENU_ADVANCED_ACTIONS && \
+     defined(KSHIM_DISK_BOOT) && KSHIM_DISK_BOOT
+@@ -610,7 +663,8 @@ static int stage_disk_menu_entry(uint64_t linux_base, uint64_t manifest_address,
+                                  const MANIFEST_ENTRY *entry,
+                                  struct kshim_disk_entry *descriptor,
+                                  struct kshim_disk_boot_image *image,
+-                                 bool recovery)
++                                 bool recovery,
++                                 const char *gen_dir)
+ {
+     struct dt_range excluded[5];
+     struct kshim_resources *r;
+@@ -631,6 +685,12 @@ static int stage_disk_menu_entry(uint64_t linux_base, uint64_t manifest_address,
+         return -501;
+ 
+     descriptor->recovery = recovery;
++    if (gen_dir != NULL && gen_dir[0] != '\0') {
++        size_t glen = strlen(gen_dir);
++        if (glen >= sizeof(descriptor->gen_dir))
++            return -501;
++        memcpy(descriptor->gen_dir, gen_dir, glen + 1u);
++    }
+ 
+     packed_ptr = (const uint64_t *)(uintptr_t)(linux_base + 0x10);
+     packed_span = *packed_ptr;
+@@ -1268,9 +1328,11 @@ int kshim_main(
+         uint32_t boot_target=0;
+         bool one_shot=false;
+         bool recovery_selected=false;
++        char selected_gen_dir[64];
++        selected_gen_dir[0]='\0';
+         uint32_t selected_index = select_image(&view, device_tree_address, linux_base,
+                                                &device_info, consumed_action, &one_shot, &boot_target,
+-                                               diagnostic_index, &recovery_selected);
++                                               diagnostic_index, &recovery_selected, selected_gen_dir);
+ #if defined(CONFIG_KSHIM_UFS_SETTINGS) && CONFIG_KSHIM_UFS_SETTINGS
+         kshim_platform_bind_settings(NULL);
+         if (!storage_settings_native_handoff_safe()) {
+@@ -1306,7 +1368,7 @@ int kshim_main(
+                     linux_base, manifest_address + manifest_size,
+                     (const void *)(uintptr_t)runtime_fdt,
+                     device_info.board, entry, &disk_descriptor, &disk_image,
+-                    recovery_selected);
++                    recovery_selected, selected_gen_dir);
+             }
+             if (!storage_settings_native_handoff_safe()) {
+                 __asm__ volatile("msr daifset, #0xf" ::: "memory");
+diff --git a/src/include/boot_disk_entry.h b/src/include/boot_disk_entry.h
+index 21dabd9..3a963c0 100644
+--- a/src/include/boot_disk_entry.h
++++ b/src/include/boot_disk_entry.h
+@@ -9,6 +9,7 @@
+ struct kshim_disk_entry {
+     bool diagnostic;
+     bool recovery; /* runtime-only; never encoded on the wire */
++    char gen_dir[64]; /* runtime-only; optional /armada/<gen_dir> override */
+     uint8_t boot_uuid[16];
+     uint8_t root_uuid[16];
+ };
+diff --git a/src/include/boot_disk_load.h b/src/include/boot_disk_load.h
+index 46b5886..4e96288 100644
+--- a/src/include/boot_disk_load.h
++++ b/src/include/boot_disk_load.h
+@@ -57,6 +57,20 @@ typedef int (*kshim_disk_boot_place_fn)(void *ctx,
+  *
+  * 返回 0 成功；非 0 为 KSHIM_STORAGE_* 或本层负错误码。
+  */
++int kshim_disk_boot_read_dir(const struct kshim_blockdev   *dev,
++                             const struct kshim_partition  *part,
++                             const uint8_t                  public_key[65],
++                             uint32_t                       board,
++                             const char                    *gen_dir,
++                             void                          *dtb_scratch,
++                             size_t                         dtb_scratch_bytes,
++                             kshim_disk_boot_place_fn       place,
++                             void                          *place_ctx,
++                             struct kshim_disk_boot_buffers *buffers,
++                             struct kshim_disk_manifest    *out_manifest,
++                             void                          *scratch,
++                             size_t                         scratch_bytes);
++
+ int kshim_disk_boot_read(const struct kshim_blockdev   *dev,
+                          const struct kshim_partition  *part,
+                          const uint8_t                  public_key[65],
+diff --git a/src/include/boot_disk_native.h b/src/include/boot_disk_native.h
+index f1f32e0..9617015 100644
+--- a/src/include/boot_disk_native.h
++++ b/src/include/boot_disk_native.h
+@@ -59,4 +59,22 @@ int kshim_disk_boot_recovery_available(const struct kshim_disk_entry *entry,
+                                        void *scratch,
+                                        size_t scratch_bytes);
+ 
++#define KSHIM_MAX_DISK_GENERATIONS 8u
++
++struct kshim_disk_gen {
++    char dir[64];
++    char label[96];
++};
++
++/*
++ * Read /armada/generations.txt from the resolved boot partition.
++ * Format: one entry per line as "<dir>|<label>" (max KSHIM_MAX_DISK_GENERATIONS).
++ * Returns the number of valid parsed entries, or 0 if absent/invalid.
++ */
++size_t kshim_disk_boot_read_generations(const struct kshim_disk_entry *entry,
++                                        struct kshim_disk_gen *out_gens,
++                                        size_t max_gens,
++                                        void *scratch,
++                                        size_t scratch_bytes);
++
+ #endif /* KSHIM_BOOT_DISK_NATIVE_H */

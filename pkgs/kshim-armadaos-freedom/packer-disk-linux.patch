@@ -1,0 +1,88 @@
+--- a/inc/manifest.h	2026-11-29 00:49:14.523023976 +0800
++++ b/inc/manifest.h	2026-11-29 00:49:14.523064642 +0800
+@@ -25,6 +25,7 @@
+   MF_ENTRY_TYPE_BLOB,
+   MF_ENTRY_TYPE_DTB,
+   MF_ENTRY_TYPE_MANIFEST,
++  MF_ENTRY_TYPE_DISK_LINUX,
+ } ManifestEntryType;
+ 
+ // Bitmap flags.
+--- a/src/image_format.c	2026-11-29 00:49:14.523251626 +0800
++++ b/src/image_format.c	2026-11-29 00:49:14.523280642 +0800
+@@ -64,7 +64,7 @@
+ bool manifest_entry_type_is_executable(uint32_t type)
+ {
+   return type == MF_ENTRY_TYPE_LINUX || type == MF_ENTRY_TYPE_FREE_EXEC ||
+-         type == MF_ENTRY_TYPE_SHIM;
++         type == MF_ENTRY_TYPE_SHIM || type == MF_ENTRY_TYPE_DISK_LINUX;
+ }
+ 
+ const char *manifest_entry_type_name(uint32_t type)
+@@ -80,6 +80,8 @@
+     return "Blob";
+   case MF_ENTRY_TYPE_DTB:
+     return "DTB";
++  case MF_ENTRY_TYPE_DISK_LINUX:
++    return "DiskLinux";
+   default:
+     return NULL;
+   }
+--- a/src/pack_config.c	2026-11-29 00:49:14.523341726 +0800
++++ b/src/pack_config.c	2026-11-29 00:49:14.523385002 +0800
+@@ -84,6 +84,7 @@
+       {"Linux", MF_ENTRY_TYPE_LINUX}, {"FreeExec", MF_ENTRY_TYPE_FREE_EXEC},
+       {"Shim", MF_ENTRY_TYPE_SHIM},   {"Blob", MF_ENTRY_TYPE_BLOB},
+       {"DTB", MF_ENTRY_TYPE_DTB},     {"Manifest", MF_ENTRY_TYPE_MANIFEST},
++      {"DiskLinux", MF_ENTRY_TYPE_DISK_LINUX},
+   };
+ 
+   for (size_t index = 0; index < sizeof(types) / sizeof(types[0]); index++) {
+@@ -406,6 +407,15 @@
+       log_err("[%s] CopySizeMax requires CopyTo.", image->section);
+       return false;
+     }
++    if (image->type == MF_ENTRY_TYPE_DISK_LINUX &&
++        ((image->fieldsPresent & PACK_IMAGE_FIELD_COPY_ADDRESS) ||
++         (image->fieldsPresent & PACK_IMAGE_FIELD_DEVICE_TREE_BLOB) ||
++         ((image->fieldsPresent & PACK_IMAGE_FIELD_ENTRY_OFFSET) &&
++          image->entryOffset != 0))) {
++      log_err("[%s] DiskLinux disallows CopyTo, DeviceTreeBlob and EntryOffset.",
++              image->section);
++      return false;
++    }
+     bool executable = manifest_entry_type_is_executable(image->type);
+     if (image->type == MF_ENTRY_TYPE_MANIFEST) {
+       log_err(
+--- a/src/pack.c	2026-11-29 00:49:14.523434048 +0800
++++ b/src/pack.c	2026-11-29 00:49:14.523465253 +0800
+@@ -74,6 +74,13 @@
+       return false;
+     }
+   }
++  if (image->type == MF_ENTRY_TYPE_DISK_LINUX) {
++    static const uint8_t dskMagic[8] = {'A','R','M','D','S','K','1','\0'};
++    if (file->fileSize != 64 || memcmp(file->fileBuffer, dskMagic, 8) != 0) {
++      log_err("[%s] is not a 64-byte ARMDSK1 descriptor.", image->section);
++      return false;
++    }
++  }
+   return true;
+ }
+ 
+--- a/src/unpack.c	2026-11-29 00:49:14.523507714 +0800
++++ b/src/unpack.c	2026-11-29 00:49:14.523538196 +0800
+@@ -318,6 +318,13 @@
+         return false;
+       }
+     }
++    if (entry->type == MF_ENTRY_TYPE_DISK_LINUX &&
++        (index == 0 || index == attachedShimIndex ||
++         entry->flags != MF_ENTRY_FLAG_EXECUTABLE ||
++         entry->entryOffset != 0 || entry->size != 64)) {
++      log_err("Input image has invalid DiskLinux entry.");
++      return false;
++    }
+     if (index == 0) {
+       if (entry->size > primarySlot)
+         return false;

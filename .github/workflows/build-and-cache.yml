@@ -350,7 +350,6 @@ jobs:
           ./scripts/ci-build-and-push.sh "denial-apps-aarch64-linux" "denial-apps"
           ./scripts/ci-build-and-push.sh "gemini-desktop-aarch64-linux" "gemini-desktop"
           ./scripts/ci-build-and-push.sh "pipewire-lhdc-aarch64-linux" "pipewire-lhdc"
-          ./scripts/ci-build-and-push.sh "kshim-armada-freedom-aarch64-linux" "kshim-armada-freedom"
           ./scripts/ci-build-and-push.sh "umtp-responder-armada-freedom-aarch64-linux" "umtp-responder-armada-freedom"
           ./scripts/ci-build-and-push.sh "freedom-usb-policy-armada-freedom-aarch64-linux" "freedom-usb-policy-armada-freedom"
           ./scripts/ci-build-and-push.sh "freedom-mtp-armada-freedom-aarch64-linux" "freedom-mtp-armada-freedom"
@@ -454,12 +453,70 @@ jobs:
           ./scripts/ci-build-and-push.sh "charge-control-qcom-mobile-aarch64-linux" "charge-control-qcom-mobile"
           ./scripts/ci-build-and-push.sh "tb322fc-thermal-aarch64-linux" "tb322fc-thermal"
           ./scripts/ci-build-and-push.sh "tb322fc-sensors-aarch64-linux" "tb322fc-sensors"
+          ./scripts/ci-build-and-push.sh "plymouth-qcom-mobile-aarch64-linux" "plymouth-qcom-mobile"
           ./scripts/ci-build-and-push.sh "tb322fc-plymouth-aarch64-linux" "tb322fc-plymouth"
           ./scripts/ci-build-and-push.sh "tb322fc-cdsp-aarch64-linux" "tb322fc-cdsp"
+          ./scripts/ci-build-and-push.sh "tb322fc-audio-ucm-aarch64-linux" "tb322fc-audio-ucm"
+          ./scripts/ci-build-and-push.sh "tb322fc-firmware-aarch64-linux" "tb322fc-firmware"
+          ./scripts/ci-build-and-push.sh "kshim-armadaos-freedom-aarch64-linux" "kshim-armadaos-freedom"
           ./scripts/ci-build-and-push.sh "wpa_supplicant-qcom-mobile-aarch64-linux" "wpa_supplicant-qcom-mobile"
           ./scripts/ci-build-and-push.sh "networkmanager-qcom-mobile-aarch64-linux" "networkmanager-qcom-mobile"
           ./scripts/ci-build-and-push.sh "libcamera-qcom-mobile-aarch64-linux" "libcamera-qcom-mobile"
           ./scripts/ci-build-and-push.sh "mesa-qcom-mobile-aarch64-linux" "mesa-qcom-mobile"
+
+  # Dedicated runner for Denial Mobile companion services (Phonewave + Droidloom) on aarch64-linux
+  build-aarch64-linux-denial-mobile:
+    name: Build aarch64-linux (Phonewave & Droidloom)
+    needs: [prepare]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore locked snapshot
+        uses: actions/download-artifact@v4
+        with:
+          name: locked-snapshot
+          path: .
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost || true
+          df -h
+
+      - name: Configure private cache netrc
+        run: |
+          printf 'machine nix.h0cheung.de\nlogin nix\npassword %s\n' "${{ secrets.NIX_CACHE_DOWNLOAD_TOKEN }}" | sudo tee /etc/nix-cache.netrc >/dev/null
+          sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
+          chmod 600 /etc/nix-cache.netrc
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            netrc-file = /etc/nix-cache.netrc
+            extra-substituters = https://nix.h0cheung.de
+            extra-trusted-public-keys = ${{ env.NIX_CACHE_PUBKEY }}
+
+      - name: Build and push Phonewave & Droidloom (aarch64-linux, zero-egress skip on cache hit)
+        env:
+          NIX_CACHE_DOWNLOAD_TOKEN: ${{ secrets.NIX_CACHE_DOWNLOAD_TOKEN }}
+          NIX_CACHE_UPLOAD_TOKEN: ${{ secrets.NIX_CACHE_UPLOAD_TOKEN }}
+          NIX_SIGNING_KEY: ${{ secrets.NIX_SIGNING_KEY }}
+          NIX_CACHE_TAG: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          ./scripts/ci-build-and-push.sh "phonewave-gatekeeper-aarch64-linux" "phonewave-gatekeeper"
+          ./scripts/ci-build-and-push.sh "hapticd-aarch64-linux" "hapticd"
+          ./scripts/ci-build-and-push.sh "steinerd-aarch64-linux" "steinerd"
+          ./scripts/ci-build-and-push.sh "battery-stats-aarch64-linux" "battery-stats"
+          ./scripts/ci-build-and-push.sh "screen-record-aarch64-linux" "screen-record"
+          ./scripts/ci-build-and-push.sh "weatherd-aarch64-linux" "weatherd"
+          ./scripts/ci-build-and-push.sh "phonewave-pushd-aarch64-linux" "phonewave-pushd"
+          ./scripts/ci-build-and-push.sh "aleph2-aarch64-linux" "aleph2"
+          ./scripts/ci-build-and-push.sh "droidloom-aarch64-linux" "droidloom"
+          ./scripts/ci-build-and-push.sh "droidloom-gapps-aarch64-linux" "droidloom-gapps"
 
   # Dedicated runner for linux-armadaos-freedom (GCC) on aarch64-linux
   build-aarch64-linux-kernel:
@@ -601,6 +658,7 @@ jobs:
       - build-aarch64-linux
       - build-aarch64-linux-msime
       - build-aarch64-linux-qcom
+      - build-aarch64-linux-denial-mobile
       - build-aarch64-linux-kernel
       - build-aarch64-linux-kernel-lto
       - build-aarch64-darwin

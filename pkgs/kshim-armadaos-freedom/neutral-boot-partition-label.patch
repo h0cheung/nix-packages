@@ -1,0 +1,15 @@
+--- a/src/core/storage_block.c	2026-11-29 00:49:14.503069465 +0800
++++ b/src/core/storage_block.c	2026-11-29 00:49:14.503112940 +0800
+@@ -175,6 +175,10 @@
+                               struct kshim_partition *out,
+                               void *scratch, size_t scratch_bytes)
+ {
+-    static const uint8_t name[] = "ARMADA_BOOT";
+-    return find_partition(d, name, sizeof(name) - 1, out, scratch, scratch_bytes);
++    static const uint8_t boot_name[] = "BOOT";
++    int rc = find_partition(d, boot_name, sizeof(boot_name) - 1, out, scratch, scratch_bytes);
++    if (rc != KSHIM_STORAGE_NOT_FOUND)
++        return rc;
++    static const uint8_t armada_name[] = "ARMADA_BOOT";
++    return find_partition(d, armada_name, sizeof(armada_name) - 1, out, scratch, scratch_bytes);
+ }

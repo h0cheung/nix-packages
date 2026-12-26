@@ -1,0 +1,30 @@
+{
+  "CrDK": {
+    "url": "https://codeload.github.com/Project-Aloha/CrDK/tar.gz/b6c3335136b7f6b28271917de11e8f11982975fc",
+    "rev": "b6c3335136b7f6b28271917de11e8f11982975fc",
+    "hash": "sha256-oBgvgCTxXZuCIRaxWpaNwSQpCV8N+wXWd54sr98Yw44="
+  },
+  "picolibc": {
+    "owner": "picolibc",
+    "repo": "picolibc",
+    "rev": "f7edb0869e64b9d687f46961adeef7154921fe92",
+    "hash": "sha256-9xFkUZJJ2ikyi4/m5B+oDa5Zznm/1aPa8El2JLEZBE8="
+  },
+  "lvgl": {
+    "owner": "lvgl",
+    "repo": "lvgl",
+    "rev": "7f07a129e8d77f4984fff8e623fd5be18ff42e74",
+    "hash": "sha256-a/UWO12xuNNJSVYHUxkav/raVNotCBX3cTjvBTEH87U="
+  },
+  "libfdt": {
+    "owner": "sunflower2333",
+    "repo": "kShimC",
+    "rev": "82ce6eaa10c36e64cfd3f16799172d854f9a955b",
+    "hash": "sha256-bdVo0NTBjgG/vMQOrZof3tsXfN1LAYsCTfmH1E6gbVo="
+  },
+  "BearSSL": {
+    "url": "https://www.bearssl.org/git/BearSSL",
+    "rev": "7bea48e5e850ab4cafbe68d3765cdaba13a86d6f",
+    "hash": "sha256-ET8PExUpHeqyR9fOTYVgmOgQrgePPaiNgzrVQSMyrO4="
+  }
+}

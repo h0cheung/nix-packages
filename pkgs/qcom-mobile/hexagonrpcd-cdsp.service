@@ -1,0 +1,14 @@
+[Unit]
+Description=Server for FastRPC remote procedure calls from Qualcomm CDSP
+Conflicts=suspend.target
+Before=suspend.target
+ConditionPathExists=/dev/fastrpc-cdsp
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/hexagonrpcd -f /dev/fastrpc-cdsp -d cdsp
+Restart=always
+RestartSec=3s
+
+[Install]
+WantedBy=multi-user.target
