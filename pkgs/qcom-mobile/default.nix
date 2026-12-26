@@ -137,6 +137,11 @@ let
     }).overrideAttrs
       (old: {
         pname = "iio-sensor-proxy-qcom-mobile";
+        patches = (old.patches or [ ]) ++ [
+          # Connect uevent handler before find_sensors() so late uinput accelerometers
+          # (e.g. tb322fc-gyro-bridge) are never missed during startup.
+          "${tb322fcLinuxSrc}/obs/iio-sensor-proxy-y700/iio-sensor-proxy.patch"
+        ];
         postInstall = (old.postInstall or "") + ''
           # Strip generic fastrpc- udev auto-triggers so boards opt in explicitly
           # after hexagonrpcd is serving the DSP.
@@ -257,6 +262,7 @@ let
     src = tb322fcLinuxSrc;
 
     nativeBuildInputs = [ pkgs.python3 ];
+    buildInputs = [ pkgs.python3 ];
 
     dontConfigure = true;
     dontBuild = true;
@@ -276,6 +282,14 @@ let
       substituteInPlace "$out/lib/systemd/system/y700-charged.service" \
         --replace-fail "/usr/libexec/y700-charge/y700-charged" \
                        "$out/libexec/y700-charge/y700-charged"
+
+      # Use absolute Nix store systemd binaries; on NixOS /etc/udev/hwdb.d is read-only
+      # so mirror_hwdb's existing OSError catch safely skips dynamic rewrites while the
+      # static 61-battery-local.hwdb rule shipped above handles UPower CHARGE_LIMIT.
+      substituteInPlace "$out/libexec/y700-charge/y700-charged" \
+        --replace-fail '"systemd-hwdb"' '"${pkgs.systemd}/bin/systemd-hwdb"' \
+        --replace-fail '"udevadm"' '"${pkgs.systemd}/bin/udevadm"' \
+        --replace-fail '"systemctl"' '"${pkgs.systemd}/bin/systemctl"'
 
       runHook postInstall
     '';

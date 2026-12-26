@@ -132,11 +132,28 @@
                 tb322fcPkgs = import ./pkgs/tb322fc {
                   inherit pkgs;
                   lib = nixpkgs.lib;
+                  inherit (armadaFreedomPkgs) armadaosFreedomSrc;
                   inherit (qcomMobilePkgs)
                     tb322fcLinuxSrc
                     libssc-qcom-mobile
                     thermald-qcom-mobile
+                    hexagonrpc-qcom-mobile
+                    iio-sensor-proxy-qcom-mobile
                     ;
+                };
+                kshimTb322fcPkgs = import ./pkgs/kshim-tb322fc {
+                  inherit pkgs;
+                  lib = nixpkgs.lib;
+                  inherit (armadaFreedomPkgs) armadaosFreedomSrc;
+                  inherit (qcomMobilePkgs) tb322fcLinuxSrc;
+                };
+                phonewavePkgs = import ./pkgs/phonewave {
+                  inherit pkgs;
+                  lib = nixpkgs.lib;
+                };
+                droidloomPkgs = import ./pkgs/droidloom {
+                  inherit pkgs;
+                  lib = nixpkgs.lib;
                 };
                 armadaKernelPkgs = import ./pkgs/linux-armadaos-freedom {
                   inherit pkgs;
@@ -147,6 +164,20 @@
               in
               {
                 denial-apps = pkgs.callPackage ./pkgs/denial-apps { };
+                inherit (phonewavePkgs)
+                  phonewave-gatekeeper
+                  hapticd
+                  steinerd
+                  battery-stats
+                  screen-record
+                  weatherd
+                  phonewave-pushd
+                  aleph2
+                  ;
+                inherit (droidloomPkgs)
+                  droidloom
+                  droidloom-gapps
+                  ;
                 inherit (armadaFreedomPkgs)
                   kshim-armada-freedom
                   umtp-responder-armada-freedom
@@ -169,10 +200,17 @@
                   charge-control-qcom-mobile
                   ;
                 inherit (tb322fcPkgs)
+                  plymouth-tb322fc
                   tb322fc-thermal
                   tb322fc-sensors
                   tb322fc-plymouth
                   tb322fc-cdsp
+                  tb322fc-audio-ucm
+                  tb322fc-camera-config
+                  tb322fc-firmware
+                  ;
+                inherit (kshimTb322fcPkgs)
+                  kshim-tb322fc
                   ;
                 inherit (armadaKernelPkgs)
                   linux-armadaos-freedom
