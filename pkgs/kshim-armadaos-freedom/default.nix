@@ -3,7 +3,6 @@
   lib,
   pkgs,
   armadaosFreedomSrc,
-  tb322fcLinuxSrc,
   defconfig ? "tb322fc_android_defconfig",
   diskBootPubKey ? ./disk-boot-pub.pem,
 }:
@@ -45,6 +44,7 @@ let
       pkgs.cmake
       pkgs.ninja
       pkgs.dtc
+      pkgs.gitMinimal
       pkgs.makeWrapper
       pkgs.openssl
       pkgs.patch
@@ -56,6 +56,7 @@ let
     ];
 
     dontConfigure = true;
+    hardeningDisable = [ "all" ];
 
     buildPhase = ''
       runHook preBuild
@@ -77,12 +78,12 @@ let
 
       # 2. Apply DiskLinux + multi-generation NixOS menu patches
       for p in \
-        "${tb322fcLinuxSrc}/packages/kshim-freedom/neutral-linux-menu-labels.patch" \
-        "${tb322fcLinuxSrc}/packages/kshim-freedom/qcom-reboot-v7-spmi.patch" \
+        "${./neutral-linux-menu-labels.patch}" \
+        "${./qcom-reboot-v7-spmi.patch}" \
         "${./neutral-boot-partition-label.patch}" \
         "${./allow-disk-boot-without-backup.patch}" \
-        "${tb322fcLinuxSrc}/packages/kshim-freedom/crdk-pinned-archive.patch" \
-        "${tb322fcLinuxSrc}/packages/kshim-freedom/libfdt-stdlib-include.patch" \
+        "${./crdk-pinned-archive.patch}" \
+        "${./libfdt-stdlib-include.patch}" \
         "${./0005-multigen-disk-boot.patch}"; do
         echo "Applying kShimC patch: $(basename "$p")"
         patch --batch --fuzz=0 -p1 -d "$workdir/kshim" -i "$p"

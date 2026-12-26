@@ -146,7 +146,6 @@
                   inherit pkgs;
                   lib = nixpkgs.lib;
                   inherit (armadaFreedomPkgs) armadaosFreedomSrc;
-                  inherit (qcomMobilePkgs) tb322fcLinuxSrc;
                 };
                 phonewavePkgs = import ./pkgs/phonewave {
                   inherit pkgs;

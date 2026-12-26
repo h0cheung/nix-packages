@@ -268,6 +268,10 @@ EOF
 
   thermald-qcom-mobile = pkgs.thermald.overrideAttrs (old: {
     pname = "thermald-qcom-mobile";
+    postInstall = (old.postInstall or "") + ''
+      # msr and coretemp are x86-only kernel modules.
+      rm -f "$out/lib/modules-load.d/thermald.conf"
+    '';
     meta = (old.meta or { }) // {
       platforms = lib.platforms.linux;
     };

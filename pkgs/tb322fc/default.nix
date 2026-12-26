@@ -28,19 +28,19 @@ let
     installPhase = ''
       runHook preInstall
 
-      install -Dm644 rootfs/thermald/thermal-conf.xml \
+      install -Dm644 ${./thermal-conf.xml} \
         "$out/etc/thermald/thermal-conf.xml"
-      install -Dm644 rootfs/thermald/thermal-conf.xml \
+      install -Dm644 ${./thermal-conf.xml} \
         "$out/share/tb322fc/thermald/thermal-conf.xml"
       install -Dm755 rootfs/thermald/adapt_thermal_conf.py \
         "$out/libexec/tb322fc/adapt-thermal-conf"
-      install -Dm644 rootfs/thermald/exclusive.conf \
-        "$out/lib/systemd/system/thermald.service.d/exclusive.conf"
+      install -Dm644 ${./50-tb322fc.conf} \
+        "$out/lib/systemd/system/thermald.service.d/50-tb322fc.conf"
 
-      substituteInPlace "$out/lib/systemd/system/thermald.service.d/exclusive.conf" \
+      substituteInPlace "$out/lib/systemd/system/thermald.service.d/50-tb322fc.conf" \
         --replace-fail "/usr/libexec/tb322fc/adapt-thermal-conf" \
                        "$out/libexec/tb322fc/adapt-thermal-conf" \
-        --replace-fail "/usr/bin/thermald" \
+        --replace-fail "/usr/sbin/thermald" \
                        "${thermald-qcom-mobile}/bin/thermald"
 
       runHook postInstall
