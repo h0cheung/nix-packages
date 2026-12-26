@@ -134,6 +134,12 @@
                   lib = nixpkgs.lib;
                   inherit (qcomMobilePkgs) tb322fcLinuxSrc libssc-qcom-mobile;
                 };
+                armadaKernelPkgs = import ./pkgs/linux-armadaos-freedom {
+                  inherit pkgs;
+                  lib = nixpkgs.lib;
+                  inherit (armadaFreedomPkgs) armadaosFreedomSrc;
+                  inherit (qcomMobilePkgs) irisVaapiSrc;
+                };
               in
               {
                 denial-apps = pkgs.callPackage ./pkgs/denial-apps { };
@@ -164,8 +170,38 @@
                   tb322fc-plymouth
                   tb322fc-cdsp
                   ;
+                inherit (armadaKernelPkgs)
+                  linux-armadaos-freedom
+                  linux-armadaos-freedom-lto
+                  ;
               }
             )
+          );
+
+          armadaKernelLegacy = nixpkgs.lib.optionalAttrs (system == "aarch64-linux") (
+            let
+              armadaFreedomPkgs = import ./pkgs/armada-freedom {
+                inherit pkgs;
+                lib = nixpkgs.lib;
+              };
+              qcomMobilePkgs = import ./pkgs/qcom-mobile {
+                inherit pkgs;
+                lib = nixpkgs.lib;
+                inherit (armadaFreedomPkgs) armadaosFreedomSrc;
+              };
+              armadaKernelPkgs = import ./pkgs/linux-armadaos-freedom {
+                inherit pkgs;
+                lib = nixpkgs.lib;
+                inherit (armadaFreedomPkgs) armadaosFreedomSrc;
+                inherit (qcomMobilePkgs) irisVaapiSrc;
+              };
+            in
+            {
+              inherit (armadaKernelPkgs)
+                linuxPackages_armadaos_freedom
+                linuxPackages_armadaos_freedom_lto
+                ;
+            }
           );
 
           kait2enSet =
@@ -193,6 +229,7 @@
           legacyPackages = {
             inherit bun;
           }
+          // armadaKernelLegacy
           // nixpkgs.lib.optionalAttrs isX86Linux {
             kait2en = kait2enSet;
           };

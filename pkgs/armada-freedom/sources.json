@@ -19,5 +19,10 @@
     "version": "1.9.1",
     "rev": "153f76d65608c184a972ad7d0b4ae605e56c0972",
     "hash": "sha256-ccpS7ZrZ7GsajnBlurXlDUNYFJY879GjPI/jssjmcqw="
+  },
+  "kernel": {
+    "version": "7.2.6",
+    "url": "mirror://kernel/linux/kernel/v7.x/linux-7.2.6.tar.xz",
+    "hash": "sha256-A5rvhPKwmUrto/T8/D0C7J16m7uQIOomTEP0Rshg9gY="
   }
 }
