@@ -333,6 +333,7 @@ let
 in
 {
   inherit
+    armadaosFreedomSrc
     kshim-armada-freedom
     umtp-responder-armada-freedom
     freedom-usb-policy-armada-freedom
