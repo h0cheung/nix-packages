@@ -82,6 +82,7 @@
           linuxPackages = nixpkgs.lib.optionalAttrs isLinux (
             let
               macTahoePkgs = mac-tahoe.lib.mkPackages pkgs;
+              denial = pkgs.callPackage ./pkgs/denial { };
             in
             {
               appmenu-gtk3-module = pkgs.callPackage ./pkgs/appmenu-gtk3-module.nix {
@@ -92,6 +93,13 @@
               };
               mac-tahoe = macTahoePkgs.default;
               mac-tahoe-apple-assets = macTahoePkgs.apple-assets;
+              inherit denial;
+              denial-plugin-manager = pkgs.callPackage ./pkgs/denial/plugin-manager.nix {
+                inherit denial;
+              };
+            }
+            // nixpkgs.lib.optionalAttrs (system == "aarch64-linux") {
+              denial-apps = pkgs.callPackage ./pkgs/denial-apps { };
             }
           );
 
@@ -164,6 +172,8 @@
             "t2bce_ave"
           ];
         };
+
+      nixosModules.denial = import ./pkgs/denial/module.nix { inherit self; };
 
       overlays.default = final: prev:
         let

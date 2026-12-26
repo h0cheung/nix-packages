@@ -14,6 +14,10 @@ on:
     branches: [main]
     paths-ignore:
       - "README.md"
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
 
 permissions:
   contents: write
@@ -73,6 +77,7 @@ jobs:
           ./scripts/update-bun.sh
           ./scripts/update-paseo-bun.sh
           ./scripts/update-mac-tahoe.sh
+          bash ./scripts/update-denial.sh
 
       - name: Upload locked snapshot for all platform builders
         uses: actions/upload-artifact@v4
@@ -83,6 +88,7 @@ jobs:
             flake.lock
             pkgs/bun/sources.json
             pkgs/paseo-bun/npm-deps.hash
+            pkgs/denial/sources.json
           retention-days: 1
 
   # Build KaiT2en out-of-tree T2 modules against upstream-cached CachyOS BORE x86_64-v4 kernel
@@ -192,6 +198,8 @@ jobs:
           ./scripts/ci-build-and-push.sh "appmenu-gtk3-module-x86_64-linux" "appmenu-gtk3-module"
           ./scripts/ci-build-and-push.sh "macsimize6-x86_64-linux" "macsimize6"
           ./scripts/ci-build-and-push.sh "mac-tahoe-x86_64-linux" "mac-tahoe" "mac-tahoe-apple-assets"
+          ./scripts/ci-build-and-push.sh "denial-x86_64-linux" "denial"
+          ./scripts/ci-build-and-push.sh "denial-plugin-manager-x86_64-linux" "denial-plugin-manager"
 
   # Dedicated runner for Paseo Bun AOT on x86_64-linux (RAM & disk headroom for Expo + Bun AOT)
   build-x86_64-linux-paseo-bun:
@@ -284,6 +292,9 @@ jobs:
           ./scripts/ci-build-and-push.sh "macsimize6-aarch64-linux" "macsimize6"
           ./scripts/ci-build-and-push.sh "mac-tahoe-aarch64-linux" "mac-tahoe" "mac-tahoe-apple-assets"
           ./scripts/ci-build-and-push.sh "paseo-bun-aarch64-linux" "paseo-bun"
+          ./scripts/ci-build-and-push.sh "denial-aarch64-linux" "denial"
+          ./scripts/ci-build-and-push.sh "denial-plugin-manager-aarch64-linux" "denial-plugin-manager"
+          ./scripts/ci-build-and-push.sh "denial-apps-aarch64-linux" "denial-apps"
 
   build-aarch64-darwin:
     name: Build aarch64-darwin
@@ -333,7 +344,7 @@ jobs:
       - build-x86_64-linux-paseo-bun
       - build-aarch64-linux
       - build-aarch64-darwin
-    if: needs.prepare.outputs.should_update == 'true'
+    if: needs.prepare.outputs.should_update == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -350,10 +361,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git diff --quiet flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash; then
+          if git diff --quiet flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/denial/sources.json; then
             echo "No flake.nix, flake.lock, bun/sources.json, or npm-deps.hash changes to commit."
             exit 0
           fi
-          git add flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash
+          git add flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/denial/sources.json
           git commit -m "chore: update flake.lock ($(date -u +%Y-%m-%d)) [skip ci]"
           git push origin HEAD:main
