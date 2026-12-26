@@ -132,7 +132,11 @@
                 tb322fcPkgs = import ./pkgs/tb322fc {
                   inherit pkgs;
                   lib = nixpkgs.lib;
-                  inherit (qcomMobilePkgs) tb322fcLinuxSrc libssc-qcom-mobile;
+                  inherit (qcomMobilePkgs)
+                    tb322fcLinuxSrc
+                    libssc-qcom-mobile
+                    thermald-qcom-mobile
+                    ;
                 };
               in
               {

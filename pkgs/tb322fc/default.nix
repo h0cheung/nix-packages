@@ -3,6 +3,7 @@
   lib,
   tb322fcLinuxSrc,
   libssc-qcom-mobile,
+  thermald-qcom-mobile,
 }:
 
 let
@@ -33,7 +34,9 @@ let
 
       substituteInPlace "$out/lib/systemd/system/thermald.service.d/exclusive.conf" \
         --replace-fail "/usr/libexec/tb322fc/adapt-thermal-conf" \
-                       "$out/libexec/tb322fc/adapt-thermal-conf"
+                       "$out/libexec/tb322fc/adapt-thermal-conf" \
+        --replace-fail "/usr/bin/thermald" \
+                       "${thermald-qcom-mobile}/bin/thermald"
 
       runHook postInstall
     '';
@@ -107,10 +110,7 @@ let
         "$out/lib/kshim-freedom/cmdline.d/50-plymouth.conf"
       install -Dm644 obs/plymouth-defaults-tb322fc/50-retain-splash.conf \
         "$out/lib/systemd/system/plymouth-quit.service.d/50-retain-splash.conf"
-      install -Dm755 obs/plymouth-defaults-tb322fc/50-plymouth-initramfs.sh \
-        "$out/lib/kshim-freedom/initramfs.d/50-plymouth.sh"
-      install -Dm755 obs/plymouth-defaults-tb322fc/plymouth-init \
-        "$out/lib/kshim-freedom/plymouth-init"
+      # Omit openSUSE/dracut-specific 50-plymouth-initramfs.sh & plymouth-init; NixOS builds initrd via boot.plymouth.
       install -Dm644 obs/plymouth-defaults-tb322fc/bgrt-fallback.png \
         "$out/share/plymouth/themes/spinner/bgrt-fallback.png"
 
