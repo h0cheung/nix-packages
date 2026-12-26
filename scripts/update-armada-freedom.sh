@@ -43,13 +43,17 @@ ARMADA_DATE="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d["
 
 CUR_FREEDOM_REV=""
 CUR_ARMADA_REV=""
+CUR_KERNEL_VER=""
+CUR_KERNEL_HASH=""
 if [[ -f "$SOURCES_FILE" ]]; then
   CUR_FREEDOM_REV="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("armadaos-freedom",{}).get("rev",""))' "$SOURCES_FILE" 2>/dev/null || true)"
   CUR_ARMADA_REV="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("armada",{}).get("rev",""))' "$SOURCES_FILE" 2>/dev/null || true)"
+  CUR_KERNEL_VER="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("kernel",{}).get("version",""))' "$SOURCES_FILE" 2>/dev/null || true)"
+  CUR_KERNEL_HASH="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("kernel",{}).get("hash",""))' "$SOURCES_FILE" 2>/dev/null || true)"
 fi
 
-if [[ "$FREEDOM_REV" == "$CUR_FREEDOM_REV" && "$ARMADA_REV" == "$CUR_ARMADA_REV" && "${1:-}" != "--force" ]]; then
-  echo "[armada-freedom-update] Already at latest commits (freedom=${FREEDOM_REV:0:10}, armada=${ARMADA_REV:0:10})"
+if [[ "$FREEDOM_REV" == "$CUR_FREEDOM_REV" && "$ARMADA_REV" == "$CUR_ARMADA_REV" && -n "$CUR_KERNEL_HASH" && "${1:-}" != "--force" ]]; then
+  echo "[armada-freedom-update] Already at latest commits (freedom=${FREEDOM_REV:0:10}, armada=${ARMADA_REV:0:10}, kernel=${CUR_KERNEL_VER})"
   exit 0
 fi
 
@@ -70,13 +74,29 @@ echo "[armada-freedom-update] Prefetching viveris/uMTP-Responder @ ${UMTP_REV:0:
 UMTP_PREFETCH="$(prefetch_github viveris uMTP-Responder "$UMTP_REV")"
 UMTP_HASH="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["hash"])' "$UMTP_PREFETCH")"
 
+KERNEL_ENV="$FREEDOM_STORE/packages/kernel/BASE.env"
+KERNEL_VER="$(awk -F= '/^VERSION=/{print $2}' "$KERNEL_ENV" | tr -d '[:space:]')"
+KERNEL_MAJOR="${KERNEL_VER%%.*}"
+KERNEL_URL="mirror://kernel/linux/kernel/v${KERNEL_MAJOR}.x/linux-${KERNEL_VER}.tar.xz"
+KERNEL_CDN_URL="https://cdn.kernel.org/pub/linux/kernel/v${KERNEL_MAJOR}.x/linux-${KERNEL_VER}.tar.xz"
+
+if [[ "$KERNEL_VER" == "$CUR_KERNEL_VER" && -n "$CUR_KERNEL_HASH" && "${1:-}" != "--force" ]]; then
+  KERNEL_HASH="$CUR_KERNEL_HASH"
+  echo "[armada-freedom-update] Reusing existing kernel hash for linux-${KERNEL_VER}"
+else
+  echo "[armada-freedom-update] Prefetching linux-${KERNEL_VER}.tar.xz..."
+  KERNEL_PREFETCH="$(nix store prefetch-file --json "$KERNEL_CDN_URL")"
+  KERNEL_HASH="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["hash"])' "$KERNEL_PREFETCH")"
+fi
+
 TMP_OUT="$(mktemp "${SOURCES_FILE}.XXXXXX")"
 trap 'rm -rf "$TMP_DIR" "$TMP_OUT"' EXIT
 
 python3 - "$TMP_OUT" \
   "$FREEDOM_REV" "$FREEDOM_DATE" "$FREEDOM_HASH" \
   "$ARMADA_REV" "$ARMADA_DATE" "$ARMADA_HASH" \
-  "$UMTP_VER" "$UMTP_REV" "$UMTP_HASH" << 'PY'
+  "$UMTP_VER" "$UMTP_REV" "$UMTP_HASH" \
+  "$KERNEL_VER" "$KERNEL_URL" "$KERNEL_HASH" << 'PY'
 import json, sys
 
 (
@@ -84,7 +104,8 @@ import json, sys
     f_rev, f_date, f_hash,
     a_rev, a_date, a_hash,
     u_ver, u_rev, u_hash,
-) = sys.argv[1:11]
+    k_ver, k_url, k_hash,
+) = sys.argv[1:14]
 
 data = {
     "armadaos-freedom": {
@@ -108,6 +129,11 @@ data = {
         "rev": u_rev,
         "hash": u_hash,
     },
+    "kernel": {
+        "version": k_ver,
+        "url": k_url,
+        "hash": k_hash,
+    },
 }
 
 with open(out_path, "w", encoding="utf-8") as f:
@@ -116,4 +142,4 @@ with open(out_path, "w", encoding="utf-8") as f:
 PY
 
 mv "$TMP_OUT" "$SOURCES_FILE"
-echo "[armada-freedom-update] Wrote ${SOURCES_FILE} (freedom=${FREEDOM_REV:0:10}, armada=${ARMADA_REV:0:10}, umtp=${UMTP_VER})"
+echo "[armada-freedom-update] Wrote ${SOURCES_FILE} (freedom=${FREEDOM_REV:0:10}, armada=${ARMADA_REV:0:10}, umtp=${UMTP_VER}, kernel=${KERNEL_VER})"

@@ -291,6 +291,7 @@ in
 {
   inherit
     tb322fcLinuxSrc
+    irisVaapiSrc
     fastrpc-qcom-mobile
     hexagonrpc-qcom-mobile
     libssc-qcom-mobile
