@@ -124,6 +124,16 @@
                   inherit pkgs;
                   lib = nixpkgs.lib;
                 };
+                qcomMobilePkgs = import ./pkgs/qcom-mobile {
+                  inherit pkgs;
+                  lib = nixpkgs.lib;
+                  inherit (armadaFreedomPkgs) armadaosFreedomSrc;
+                };
+                tb322fcPkgs = import ./pkgs/tb322fc {
+                  inherit pkgs;
+                  lib = nixpkgs.lib;
+                  inherit (qcomMobilePkgs) tb322fcLinuxSrc libssc-qcom-mobile;
+                };
               in
               {
                 denial-apps = pkgs.callPackage ./pkgs/denial-apps { };
@@ -134,6 +144,25 @@
                   freedom-mtp-armada-freedom
                   freedom-diagnostics-armada-freedom
                   armada-powerd-armada-freedom
+                  ;
+                inherit (qcomMobilePkgs)
+                  fastrpc-qcom-mobile
+                  hexagonrpc-qcom-mobile
+                  libssc-qcom-mobile
+                  iio-sensor-proxy-qcom-mobile
+                  libva-v4l2-iris-qcom-mobile
+                  mesa-qcom-mobile
+                  libcamera-qcom-mobile
+                  thermald-qcom-mobile
+                  networkmanager-qcom-mobile
+                  wpa_supplicant-qcom-mobile
+                  charge-control-qcom-mobile
+                  ;
+                inherit (tb322fcPkgs)
+                  tb322fc-thermal
+                  tb322fc-sensors
+                  tb322fc-plymouth
+                  tb322fc-cdsp
                   ;
               }
             )
