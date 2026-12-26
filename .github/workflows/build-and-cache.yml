@@ -80,6 +80,7 @@ jobs:
           bash ./scripts/update-denial.sh
           ./scripts/update-gemini-desktop.sh
           ./scripts/update-msime.sh
+          ./scripts/update-armada-freedom.sh
 
       - name: Upload locked snapshot for all platform builders
         uses: actions/upload-artifact@v4
@@ -93,6 +94,7 @@ jobs:
             pkgs/denial/sources.json
             pkgs/gemini-desktop/sources.json
             pkgs/msime/pnpm-deps.hash
+            pkgs/armada-freedom/sources.json
           retention-days: 1
 
   # Build KaiT2en out-of-tree T2 modules against upstream-cached CachyOS BORE x86_64-v4 kernel
@@ -348,6 +350,12 @@ jobs:
           ./scripts/ci-build-and-push.sh "denial-apps-aarch64-linux" "denial-apps"
           ./scripts/ci-build-and-push.sh "gemini-desktop-aarch64-linux" "gemini-desktop"
           ./scripts/ci-build-and-push.sh "pipewire-lhdc-aarch64-linux" "pipewire-lhdc"
+          ./scripts/ci-build-and-push.sh "kshim-armada-freedom-aarch64-linux" "kshim-armada-freedom"
+          ./scripts/ci-build-and-push.sh "umtp-responder-armada-freedom-aarch64-linux" "umtp-responder-armada-freedom"
+          ./scripts/ci-build-and-push.sh "freedom-usb-policy-armada-freedom-aarch64-linux" "freedom-usb-policy-armada-freedom"
+          ./scripts/ci-build-and-push.sh "freedom-mtp-armada-freedom-aarch64-linux" "freedom-mtp-armada-freedom"
+          ./scripts/ci-build-and-push.sh "freedom-diagnostics-armada-freedom-aarch64-linux" "freedom-diagnostics-armada-freedom"
+          ./scripts/ci-build-and-push.sh "armada-powerd-armada-freedom-aarch64-linux" "armada-powerd-armada-freedom"
 
   # Dedicated runner for MSIME on aarch64-linux (parallel with main aarch64-linux job for RAM/disk/time headroom)
   build-aarch64-linux-msime:
@@ -461,10 +469,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git diff --quiet flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/denial/sources.json pkgs/gemini-desktop/sources.json pkgs/msime/pnpm-deps.hash; then
+          if git diff --quiet flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/denial/sources.json pkgs/gemini-desktop/sources.json pkgs/msime/pnpm-deps.hash pkgs/armada-freedom/sources.json; then
             echo "No lock or source manifest changes to commit."
             exit 0
           fi
-          git add flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/denial/sources.json pkgs/gemini-desktop/sources.json pkgs/msime/pnpm-deps.hash
+          git add flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/denial/sources.json pkgs/gemini-desktop/sources.json pkgs/msime/pnpm-deps.hash pkgs/armada-freedom/sources.json
           git commit -m "chore: update flake.lock ($(date -u +%Y-%m-%d)) [skip ci]"
           git push origin HEAD:main

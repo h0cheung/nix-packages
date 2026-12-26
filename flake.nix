@@ -118,9 +118,25 @@
               inherit (msimePkgs) msime msime-fcitx5 msime-ibus;
               pipewire-lhdc = pkgs.callPackage ./pkgs/pipewire-lhdc { };
             }
-            // nixpkgs.lib.optionalAttrs (system == "aarch64-linux") {
-              denial-apps = pkgs.callPackage ./pkgs/denial-apps { };
-            }
+            // nixpkgs.lib.optionalAttrs (system == "aarch64-linux") (
+              let
+                armadaFreedomPkgs = import ./pkgs/armada-freedom {
+                  inherit pkgs;
+                  lib = nixpkgs.lib;
+                };
+              in
+              {
+                denial-apps = pkgs.callPackage ./pkgs/denial-apps { };
+                inherit (armadaFreedomPkgs)
+                  kshim-armada-freedom
+                  umtp-responder-armada-freedom
+                  freedom-usb-policy-armada-freedom
+                  freedom-mtp-armada-freedom
+                  freedom-diagnostics-armada-freedom
+                  armada-powerd-armada-freedom
+                  ;
+              }
+            )
           );
 
           kait2enSet =
