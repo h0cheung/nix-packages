@@ -1,0 +1,23 @@
+{
+  "armadaos-freedom": {
+    "owner": "ArmadaOS-Freedom",
+    "repo": "armadaos-freedom",
+    "rev": "cd73e212991ffacd16b65f31fce189ebe2aa64a6",
+    "date": "2026-12-26",
+    "hash": "sha256-L1ywuKF0HRifFe4ggupy8mPhmMh7BhZRf5Sa/BMcj/o="
+  },
+  "armada": {
+    "owner": "armada-os",
+    "repo": "armada",
+    "rev": "4258fd093544984735d4a701961c747a4ba2d005",
+    "date": "2026-12-26",
+    "hash": "sha256-kfWzFa2uVloR8La63vLPtx90WUZVVkLwEgl+AQyFTdQ="
+  },
+  "umtp-responder": {
+    "owner": "viveris",
+    "repo": "uMTP-Responder",
+    "version": "1.9.1",
+    "rev": "153f76d65608c184a972ad7d0b4ae605e56c0972",
+    "hash": "sha256-ccpS7ZrZ7GsajnBlurXlDUNYFJY879GjPI/jssjmcqw="
+  }
+}
