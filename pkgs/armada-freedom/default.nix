@@ -22,102 +22,6 @@ let
   freedomShortRev = builtins.substring 0 8 sources.armadaos-freedom.rev;
   freedomVersion = "0-unstable-${freedomDate}-${freedomShortRev}";
 
-  kshim-armada-freedom = pkgs.stdenv.mkDerivation {
-    pname = "kshim-armada-freedom";
-    version = freedomVersion;
-    src = armadaosFreedomSrc;
-
-    nativeBuildInputs = [
-      pkgs.cmake
-      pkgs.makeWrapper
-    ];
-
-    buildInputs = [
-      pkgs.python3
-    ];
-
-    nativeCheckInputs = [
-      pkgs.python3
-      pkgs.dtc
-    ];
-
-    sourceRoot = "source/packages/kshim-tools/vendor/packer";
-
-    postPatch = ''
-      # Dynamic linking avoids requiring glibc.static in Nix builds
-      substituteInPlace CMakeLists.txt \
-        --replace-fail ' -static' ""
-    '';
-
-    cmakeFlags = [
-      (lib.cmakeBool "BUILD_SHIMS" false)
-    ];
-
-    doCheck = true;
-    checkPhase = ''
-      runHook preCheck
-      mkdir -p test-out
-      python3 ../tests/payload_from.py \
-        --packer ./MultiBootKernelPatcher \
-        --unpacker ./UnpackTool \
-        --out test-out/payload_from
-      python3 ../tests/payload_from_nonbase.py \
-        --packer ./MultiBootKernelPatcher \
-        --unpacker ./UnpackTool \
-        --out test-out/payload_from_nonbase
-      python3 ../tests/dtb_alignment.py \
-        --packer ./MultiBootKernelPatcher \
-        --unpacker ./UnpackTool \
-        --out test-out/dtb_alignment
-      runHook postCheck
-    '';
-
-    installPhase = ''
-      runHook preInstall
-
-      install -Dm755 MultiBootKernelPatcher "$out/libexec/armada/kshim-tools/MultiBootKernelPatcher"
-      install -Dm755 UnpackTool "$out/libexec/armada/kshim-tools/UnpackTool"
-      install -Dm755 ../../repack_boot_v4.py "$out/libexec/armada/kshim-tools/repack_boot_v4.py"
-      install -Dm755 ../../avbtool.py "$out/libexec/armada/kshim-tools/avbtool.py"
-
-      install -Dm644 ../../../../../system_files/usr/lib/armada/bootimg-args \
-        "$out/lib/armada/bootimg-args"
-
-      # Omit ostree/bootc-only hooks (armada-kshim-state, armada-kshim-sync,
-      # armada-bootimg-update/finalize) which depend on /usr/bin/ostree and
-      # /usr/bin/bootc and do not apply on NixOS.
-      for script in \
-        kshim-build-boot.py \
-        kshim-select-boot.py \
-        kshim-write-boot.py \
-        armada-kshim-prepare; do
-        install -Dm755 "../../../../../system_files/usr/libexec/armada/$script" \
-          "$out/libexec/armada/$script"
-      done
-
-      substituteInPlace "$out/libexec/armada/armada-kshim-prepare" \
-        --replace-fail "/usr/libexec/armada" "$out/libexec/armada" \
-        --replace-fail "/usr/lib/armada" "$out/lib/armada"
-
-      mkdir -p "$out/bin"
-      for bin in MultiBootKernelPatcher UnpackTool; do
-        ln -s "$out/libexec/armada/kshim-tools/$bin" "$out/bin/$bin"
-      done
-
-      install -Dm644 ../LICENSE "$out/share/licenses/kshim-armada-freedom/packer-LICENSE"
-      install -Dm644 ../lib/inih/LICENSE.txt "$out/share/licenses/kshim-armada-freedom/inih-LICENSE.txt"
-
-      runHook postInstall
-    '';
-
-    meta = {
-      description = "kShim multi-boot tools and boot image scripts synced from ArmadaOS-Freedom";
-      homepage = "https://github.com/ArmadaOS-Freedom/armadaos-freedom";
-      license = lib.licenses.gpl3Plus;
-      platforms = [ "aarch64-linux" ];
-    };
-  };
-
   umtp-responder-armada-freedom = pkgs.stdenv.mkDerivation {
     pname = "umtp-responder-armada-freedom";
     version = sources.umtp-responder.version;
@@ -355,7 +259,6 @@ in
 {
   inherit
     armadaosFreedomSrc
-    kshim-armada-freedom
     umtp-responder-armada-freedom
     freedom-usb-policy-armada-freedom
     freedom-mtp-armada-freedom

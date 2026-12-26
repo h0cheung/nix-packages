@@ -100,6 +100,12 @@ let
         lib_LTLIBRARIES="libcdsprpc.la libcdsp_default_listener.la"
       find "$out/lib" -name '*.la' -delete
       make -C inc install
+
+      # Generic Qualcomm CDSP FastRPC device access rules and system_heap module
+      install -Dm644 "${tb322fcLinuxSrc}/obs/fastrpc/70-tb322fc-cdsp.rules" \
+        "$out/lib/udev/rules.d/70-fastrpc-cdsp.rules"
+      install -Dm644 "${tb322fcLinuxSrc}/obs/fastrpc/fastrpc.conf" \
+        "$out/lib/modules-load.d/fastrpc.conf"
       runHook postInstall
     '';
 
@@ -117,8 +123,13 @@ let
     src = hexagonrpcSrc;
     patches = (old.patches or [ ]) ++ patchFilesIn "${armadaosFreedomSrc}/packages/hexagonrpc/patches" [ ];
     postInstall = (old.postInstall or "") + ''
-      # Boards provide their own hexagonrpcd systemd units.
+      # Replace upstream ADSP/SDSP units (boards provide their own sensor units),
+      # but ship the generic CDSP FastRPC daemon unit.
       rm -f "$out/lib/systemd/system"/hexagonrpcd-*.service
+      install -Dm644 ${./hexagonrpcd-cdsp.service} \
+        "$out/lib/systemd/system/hexagonrpcd-cdsp.service"
+      substituteInPlace "$out/lib/systemd/system/hexagonrpcd-cdsp.service" \
+        --replace-fail "/usr/bin/hexagonrpcd" "$out/bin/hexagonrpcd"
     '';
   });
 
@@ -144,11 +155,13 @@ let
         ];
         postInstall = (old.postInstall or "") + ''
           # Strip generic fastrpc- udev auto-triggers so boards opt in explicitly
-          # after hexagonrpcd is serving the DSP.
+          # after hexagonrpcd is serving the DSP, while keeping generic SSC proximity.
           rules="$out/lib/udev/rules.d/80-iio-sensor-proxy.rules"
           if [ -f "$rules" ]; then
             sed -i '/^SUBSYSTEM=="misc", KERNEL=="fastrpc-/d' "$rules"
           fi
+          install -Dm644 "${tb322fcLinuxSrc}/rootfs/sensors/81-iio-sensor-proxy-proximity.rules" \
+            "$out/lib/udev/rules.d/81-iio-sensor-proxy-proximity.rules"
         '';
       });
 
@@ -233,6 +246,24 @@ let
         "-Dipas=softisp"
         "-Dsoftisp-gpu=disabled"
       ];
+    postInstall = (old.postInstall or "") + ''
+      # Software ISP needs /dev/dma_heap/system access and the system_heap module.
+      install -Dm644 "${tb322fcLinuxSrc}/rootfs/camera/70-libcamera-dma-heap.rules" \
+        "$out/lib/udev/rules.d/70-libcamera-dma-heap.rules"
+      install -Dm644 /dev/stdin "$out/lib/modules-load.d/libcamera-dma-heap.conf" <<'EOF'
+# libcamera's software ISP needs /dev/dma_heap/system for preview buffers.
+system_heap
+EOF
+    '';
+  });
+
+  plymouth-qcom-mobile = pkgs.plymouth.overrideAttrs (old: {
+    pname = "plymouth-qcom-mobile";
+    patches = (old.patches or [ ]) ++ [
+      # Support plymouth.panel-rotation=0|90|180|270 for landscape boot splash on portrait
+      # DSI/eDP internal panels without altering desktop DRM panel orientation.
+      "${tb322fcLinuxSrc}/obs/plymouth/plymouth-internal-panel-rotation.patch"
+    ];
   });
 
   thermald-qcom-mobile = pkgs.thermald.overrideAttrs (old: {
@@ -313,6 +344,7 @@ in
     libva-v4l2-iris-qcom-mobile
     mesa-qcom-mobile
     libcamera-qcom-mobile
+    plymouth-qcom-mobile
     thermald-qcom-mobile
     networkmanager-qcom-mobile
     wpa_supplicant-qcom-mobile

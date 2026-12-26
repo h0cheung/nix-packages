@@ -81,7 +81,7 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     out_boot = args.out / "boot.img"
 
-    with tempfile.TemporaryDirectory(prefix="tb322fc-pack-boot-") as td:
+    with tempfile.TemporaryDirectory(prefix="kshim-pack-boot-") as td:
         work = Path(td)
         stock_kernel = work / "BaseImage"
         stock_raw, stock_osv = extract_v4_kernel(args.stock_boot, stock_kernel)
@@ -147,7 +147,7 @@ Type=Manifest
             ]
         )
 
-        # Patch os_version if stock image left it 0 (TB322FC ABL requires non-zero with custom AVB key)
+        # Patch os_version if stock image left it 0 (some Qualcomm ABL builds require non-zero with custom AVB key)
         buf = bytearray(repacked.read_bytes())
         if stock_osv == 0 and args.os_version_encoded:
             buf[16:20] = struct.pack("<I", args.os_version_encoded)

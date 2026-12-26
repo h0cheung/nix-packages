@@ -139,9 +139,10 @@
                     thermald-qcom-mobile
                     hexagonrpc-qcom-mobile
                     iio-sensor-proxy-qcom-mobile
+                    plymouth-qcom-mobile
                     ;
                 };
-                kshimTb322fcPkgs = import ./pkgs/kshim-tb322fc {
+                kshimArmadaosPkgs = import ./pkgs/kshim-armadaos-freedom {
                   inherit pkgs;
                   lib = nixpkgs.lib;
                   inherit (armadaFreedomPkgs) armadaosFreedomSrc;
@@ -179,12 +180,14 @@
                   droidloom-gapps
                   ;
                 inherit (armadaFreedomPkgs)
-                  kshim-armada-freedom
                   umtp-responder-armada-freedom
                   freedom-usb-policy-armada-freedom
                   freedom-mtp-armada-freedom
                   freedom-diagnostics-armada-freedom
                   armada-powerd-armada-freedom
+                  ;
+                inherit (kshimArmadaosPkgs)
+                  kshim-armadaos-freedom
                   ;
                 inherit (qcomMobilePkgs)
                   fastrpc-qcom-mobile
@@ -194,23 +197,19 @@
                   libva-v4l2-iris-qcom-mobile
                   mesa-qcom-mobile
                   libcamera-qcom-mobile
+                  plymouth-qcom-mobile
                   thermald-qcom-mobile
                   networkmanager-qcom-mobile
                   wpa_supplicant-qcom-mobile
                   charge-control-qcom-mobile
                   ;
                 inherit (tb322fcPkgs)
-                  plymouth-tb322fc
                   tb322fc-thermal
                   tb322fc-sensors
                   tb322fc-plymouth
                   tb322fc-cdsp
                   tb322fc-audio-ucm
-                  tb322fc-camera-config
                   tb322fc-firmware
-                  ;
-                inherit (kshimTb322fcPkgs)
-                  kshim-tb322fc
                   ;
                 inherit (armadaKernelPkgs)
                   linux-armadaos-freedom

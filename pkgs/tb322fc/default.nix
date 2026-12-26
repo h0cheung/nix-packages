@@ -7,20 +7,12 @@
   thermald-qcom-mobile,
   hexagonrpc-qcom-mobile,
   iio-sensor-proxy-qcom-mobile,
+  plymouth-qcom-mobile,
 }:
 
 let
   sources = builtins.fromJSON (builtins.readFile ../qcom-mobile/sources.json);
   tb322fcVersion = "0-unstable-${sources.tb322fc-linux.date}";
-
-  plymouth-tb322fc = pkgs.plymouth.overrideAttrs (old: {
-    pname = "plymouth-tb322fc";
-    patches = (old.patches or [ ]) ++ [
-      # Support plymouth.panel-rotation=90 for landscape splash on TB322FC's portrait panel
-      # without altering desktop DRM panel orientation.
-      "${tb322fcLinuxSrc}/obs/plymouth/plymouth-internal-panel-rotation.patch"
-    ];
-  });
 
   tb322fc-thermal = pkgs.stdenv.mkDerivation {
     pname = "tb322fc-thermal";
@@ -90,11 +82,9 @@ let
       install -Dm644 90-tb322fc-no-controller-imu.rules \
         "$out/lib/udev/rules.d/90-tb322fc-no-controller-imu.rules"
 
-      # Accelerometer mount matrix, SSC proximity rule, and iio-sensor-proxy ordering drop-in
+      # Accelerometer mount matrix and iio-sensor-proxy ordering drop-in
       install -Dm644 ../../rootfs/sensors/61-sensor-matrix.rules \
         "$out/lib/udev/rules.d/61-sensor-matrix.rules"
-      install -Dm644 ../../rootfs/sensors/81-iio-sensor-proxy-proximity.rules \
-        "$out/lib/udev/rules.d/81-iio-sensor-proxy-proximity.rules"
       install -Dm644 ../../rootfs/sensors/iio-sensor-proxy.conf \
         "$out/lib/systemd/system/iio-sensor-proxy.service.d/tb322fc.conf"
 
@@ -149,7 +139,7 @@ let
         "$out/share/plymouth/themes/spinner/bgrt-fallback.png"
 
       substituteInPlace "$out/lib/systemd/system/plymouth-quit.service.d/50-retain-splash.conf" \
-        --replace-fail "/usr/bin/plymouth" "${plymouth-tb322fc}/bin/plymouth"
+        --replace-fail "/usr/bin/plymouth" "${plymouth-qcom-mobile}/bin/plymouth"
 
       runHook postInstall
     '';
@@ -173,17 +163,8 @@ let
     installPhase = ''
       runHook preInstall
 
-      install -Dm644 obs/fastrpc/70-tb322fc-cdsp.rules \
-        "$out/lib/udev/rules.d/70-tb322fc-cdsp.rules"
       install -Dm644 obs/fastrpc/tb322fc.yaml \
         "$out/share/qcom/conf.d/tb322fc.yaml"
-      install -Dm644 obs/fastrpc/fastrpc.conf \
-        "$out/lib/modules-load.d/fastrpc.conf"
-      install -Dm644 ${./hexagonrpcd-cdsp.service} \
-        "$out/lib/systemd/system/hexagonrpcd-cdsp.service"
-
-      substituteInPlace "$out/lib/systemd/system/hexagonrpcd-cdsp.service" \
-        --replace-fail "/usr/bin/hexagonrpcd" "${hexagonrpc-qcom-mobile}/bin/hexagonrpcd"
 
       mkdir -p "$out/share/qcom/tb322fc/dsp" "$out/share/qcom/sm8750/Lenovo"
       # Point FastRPC CDSP library lookup to the runtime-extracted firmware tree.
@@ -195,7 +176,7 @@ let
     '';
 
     meta = with lib; {
-      description = "CDSP udev rules, hexagonrpcd-cdsp unit, module load config, and DSP search path for TB322FC";
+      description = "FastRPC CDSP machine profile and DSP search path mapping for TB322FC";
       homepage = "https://github.com/h0cheung/tb322fc-linux";
       license = licenses.bsd3;
       platforms = [ "aarch64-linux" ];
@@ -208,33 +189,6 @@ let
     chmod -R u+w "$out/share/alsa/ucm2"
     cp -a "${tb322fcLinuxSrc}/rootfs/audio/ucm2/." "$out/share/alsa/ucm2/"
   '';
-
-  tb322fc-camera-config = pkgs.stdenv.mkDerivation {
-    pname = "tb322fc-camera-config";
-    version = tb322fcVersion;
-    src = tb322fcLinuxSrc;
-
-    dontConfigure = true;
-    dontBuild = true;
-
-    installPhase = ''
-      runHook preInstall
-      install -Dm644 rootfs/camera/70-libcamera-dma-heap.rules \
-        "$out/lib/udev/rules.d/70-libcamera-dma-heap.rules"
-      install -Dm644 /dev/stdin "$out/lib/modules-load.d/tb322fc-camera.conf" <<'EOF'
-# libcamera's software ISP needs /dev/dma_heap/system for preview buffers.
-system_heap
-EOF
-      runHook postInstall
-    '';
-
-    meta = with lib; {
-      description = "Camera DMA-heap udev rules and kernel module load config for TB322FC";
-      homepage = "https://github.com/h0cheung/tb322fc-linux";
-      license = licenses.gpl3Plus;
-      platforms = [ "aarch64-linux" ];
-    };
-  };
 
   tb322fc-firmware = pkgs.stdenv.mkDerivation {
     pname = "tb322fc-firmware";
@@ -363,13 +317,11 @@ UNIT
 in
 {
   inherit
-    plymouth-tb322fc
     tb322fc-thermal
     tb322fc-sensors
     tb322fc-plymouth
     tb322fc-cdsp
     tb322fc-audio-ucm
-    tb322fc-camera-config
     tb322fc-firmware
     ;
 }

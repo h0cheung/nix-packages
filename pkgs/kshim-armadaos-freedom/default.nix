@@ -1,9 +1,10 @@
-# Multi-generation DiskLinux kShimC runtime + DiskLinux-capable packer + NixOS boot installer for TB322FC.
+# Multi-generation DiskLinux kShimC runtime + DiskLinux-capable packer + NixOS boot installer.
 {
   lib,
   pkgs,
   armadaosFreedomSrc,
   tb322fcLinuxSrc,
+  defconfig ? "tb322fc_android_defconfig",
   diskBootPubKey ? ./disk-boot-pub.pem,
 }:
 
@@ -35,8 +36,8 @@ let
 
   pythonWithKconfig = pkgs.python3.withPackages (ps: [ ps.kconfiglib ]);
 
-  kshim-tb322fc = pkgs.stdenv.mkDerivation {
-    pname = "kshim-tb322fc";
+  kshim-armadaos-freedom = pkgs.stdenv.mkDerivation {
+    pname = "kshim-armadaos-freedom";
     version = kshimVersion;
     src = armadaosFreedomSrc;
 
@@ -68,13 +69,13 @@ let
 
       rm -rf "$workdir/kshim/lib/CrDK" "$workdir/kshim/lib/picolibc" \
              "$workdir/kshim/third_party/lvgl" "$workdir/kshim/lib/libfdt"
-      mkdir -p "$workdir/kshim/lib/CrDK"
+      mkdir -p "$workdir/kshim/lib/CrDK" "$workdir/kshim/third_party"
       cp -a "${picolibcSrc}" "$workdir/kshim/lib/picolibc"
       cp -a "${lvglSrc}" "$workdir/kshim/third_party/lvgl"
       cp -a "${libfdtSrc}/lib/libfdt" "$workdir/kshim/lib/libfdt"
       chmod -R u+w "$workdir/kshim/lib" "$workdir/kshim/third_party"
 
-      # 2. Apply validated TB322FC patches + multi-generation DiskLinux menu patch
+      # 2. Apply DiskLinux + multi-generation NixOS menu patches
       for p in \
         "${tb322fcLinuxSrc}/packages/kshim-freedom/neutral-linux-menu-labels.patch" \
         "${tb322fcLinuxSrc}/packages/kshim-freedom/qcom-reboot-v7-spmi.patch" \
@@ -115,7 +116,7 @@ Path(sys.argv[2]).write_text(
 PY
 
       # 3. Build 4 MiB freestanding kShimC.bin
-      cp "$workdir/kshim/configs/tb322fc_android_defconfig" "$workdir/runtime/.config"
+      cp "$workdir/kshim/configs/${defconfig}" "$workdir/runtime/.config"
       (
         unset CFLAGS CXXFLAGS CPPFLAGS LDFLAGS NIX_CFLAGS_COMPILE NIX_LDFLAGS
         cmake -S "$workdir/kshim" -B "$workdir/runtime" -G Ninja \
@@ -164,48 +165,48 @@ PY
       runHook preInstall
 
       workdir="$TMPDIR/kshim-build"
-      install -Dm644 "$workdir/runtime/kShimC.bin" "$out/share/kshim-tb322fc/kShimC.bin"
-      install -Dm644 "${diskBootPubKey}" "$out/share/kshim-tb322fc/disk-boot-pub.pem"
+      install -Dm644 "$workdir/runtime/kShimC.bin" "$out/share/kshim-armadaos-freedom/kShimC.bin"
+      install -Dm644 "${diskBootPubKey}" "$out/share/kshim-armadaos-freedom/disk-boot-pub.pem"
 
       install -Dm755 "$workdir/packer-build/MultiBootKernelPatcher" \
-        "$out/libexec/kshim-tb322fc/MultiBootKernelPatcher"
+        "$out/libexec/kshim-armadaos-freedom/MultiBootKernelPatcher"
       install -Dm755 "$workdir/packer-build/UnpackTool" \
-        "$out/libexec/kshim-tb322fc/UnpackTool"
+        "$out/libexec/kshim-armadaos-freedom/UnpackTool"
       install -Dm755 packages/kshim-tools/vendor/repack_boot_v4.py \
-        "$out/libexec/kshim-tb322fc/repack_boot_v4.py"
+        "$out/libexec/kshim-armadaos-freedom/repack_boot_v4.py"
       install -Dm755 packages/kshim-tools/vendor/avbtool.py \
-        "$out/libexec/kshim-tb322fc/avbtool.py"
+        "$out/libexec/kshim-armadaos-freedom/avbtool.py"
 
-      install -Dm755 ${./tb322fc-kshim-install.py} "$out/bin/tb322fc-kshim-install"
-      install -Dm755 ${./tb322fc-kshim-pack-boot.py} "$out/bin/tb322fc-kshim-pack-boot"
+      install -Dm755 ${./kshim-nixos-install.py} "$out/bin/kshim-nixos-install"
+      install -Dm755 ${./kshim-pack-boot.py} "$out/bin/kshim-pack-boot"
 
-      ln -s "$out/libexec/kshim-tb322fc/MultiBootKernelPatcher" "$out/bin/MultiBootKernelPatcher"
-      ln -s "$out/libexec/kshim-tb322fc/UnpackTool" "$out/bin/UnpackTool"
+      ln -s "$out/libexec/kshim-armadaos-freedom/MultiBootKernelPatcher" "$out/bin/MultiBootKernelPatcher"
+      ln -s "$out/libexec/kshim-armadaos-freedom/UnpackTool" "$out/bin/UnpackTool"
 
       patchShebangs "$out/bin" "$out/libexec"
 
-      wrapProgram "$out/bin/tb322fc-kshim-install" \
+      wrapProgram "$out/bin/kshim-nixos-install" \
         --prefix PATH : "${lib.makeBinPath [ pkgs.dtc pkgs.openssl pkgs.coreutils ]}"
 
-      wrapProgram "$out/bin/tb322fc-kshim-pack-boot" \
+      wrapProgram "$out/bin/kshim-pack-boot" \
         --prefix PATH : "${lib.makeBinPath [ pkgs.openssl pkgs.coreutils ]}" \
-        --add-flags "--kshim $out/share/kshim-tb322fc/kShimC.bin" \
-        --add-flags "--packer $out/libexec/kshim-tb322fc/MultiBootKernelPatcher" \
-        --add-flags "--repacker $out/libexec/kshim-tb322fc/repack_boot_v4.py" \
-        --add-flags "--avbtool $out/libexec/kshim-tb322fc/avbtool.py"
+        --add-flags "--kshim $out/share/kshim-armadaos-freedom/kShimC.bin" \
+        --add-flags "--packer $out/libexec/kshim-armadaos-freedom/MultiBootKernelPatcher" \
+        --add-flags "--repacker $out/libexec/kshim-armadaos-freedom/repack_boot_v4.py" \
+        --add-flags "--avbtool $out/libexec/kshim-armadaos-freedom/avbtool.py"
 
       runHook postInstall
     '';
 
     meta = with lib; {
-      description = "Multi-generation DiskLinux kShimC runtime, packer, and NixOS boot installer for TB322FC";
+      description = "Multi-generation DiskLinux kShimC runtime, packer, and NixOS boot installer (ArmadaOS-Freedom)";
       homepage = "https://github.com/h0cheung/nix-packages";
       license = licenses.gpl3Plus;
       platforms = [ "aarch64-linux" ];
-      mainProgram = "tb322fc-kshim-install";
+      mainProgram = "kshim-nixos-install";
     };
   };
 in
 {
-  inherit kshim-tb322fc;
+  inherit kshim-armadaos-freedom;
 }

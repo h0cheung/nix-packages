@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""NixOS boot.loader.external installer for TB322FC kShimC multi-generation DiskLinux.
+"""NixOS boot.loader.external installer for kShimC multi-generation DiskLinux.
 
 Reads recent NixOS system profiles from /nix/var/nix/profiles/system-*-link,
 stages signed DiskLinux directories under /boot/armada/gen-<N>-<hash8>/,
@@ -24,7 +24,12 @@ import tempfile
 
 
 GEN_RE = re.compile(r"^system-(\d+)-link$")
-BOARD_TB322FC = 1
+# Keep in sync with enum device_board in kShimC src/include/device_info.h
+BOARD_IDS = {
+    "TB322FC": 1,
+    "TB323FU": 2,
+    "TB710FU": 3,
+}
 
 
 def run(args, **kwargs):
@@ -214,6 +219,8 @@ def stage_generation(
     gen_num: int,
     toplevel: Path,
     date_str: str,
+    board_name: str,
+    board_id: int,
     dtb_rel: str,
     extra_cmdline: list[str],
     key_priv: Path,
@@ -244,9 +251,9 @@ def stage_generation(
 
     commit_hex = hashlib.sha256(f"{gen_num}:{toplevel}:{bootargs}".encode("utf-8")).hexdigest()
 
-    with tempfile.TemporaryDirectory(prefix="tb322fc-kshim-stage-") as td:
+    with tempfile.TemporaryDirectory(prefix="kshim-nixos-stage-") as td:
         stage = Path(td)
-        model_dir = stage / "TB322FC"
+        model_dir = stage / board_name
         model_dir.mkdir(parents=True)
 
         kernel_dst = stage / "kernel.img"
@@ -257,7 +264,7 @@ def stage_generation(
         shutil.copyfile(initrd_src, initrd_dst)
         build_disk_dtb(dtb_src, dtb_dst, bootargs, commit_hex)
 
-        manifest_bytes = pack_manifest(BOARD_TB322FC, kernel_dst, initrd_dst, dtb_dst)
+        manifest_bytes = pack_manifest(board_id, kernel_dst, initrd_dst, dtb_dst)
         manifest_dst = model_dir / "manifest.bin"
         sig_dst = model_dir / "manifest.sig"
         manifest_dst.write_bytes(manifest_bytes)
@@ -275,15 +282,15 @@ def stage_generation(
             tmp_dir = armada_dir / f".tmp-{gen_dir_name}.{os.getpid()}"
             if tmp_dir.exists():
                 shutil.rmtree(tmp_dir)
-            (tmp_dir / "TB322FC").mkdir(parents=True)
+            (tmp_dir / board_name).mkdir(parents=True)
             try:
                 for src, rel in [
                     (kernel_dst, "kernel.img"),
                     (initrd_dst, "initramfs.img"),
                     (binding_dst, "binding.bin"),
-                    (dtb_dst, "TB322FC/board.dtb"),
-                    (manifest_dst, "TB322FC/manifest.bin"),
-                    (sig_dst, "TB322FC/manifest.sig"),
+                    (dtb_dst, f"{board_name}/board.dtb"),
+                    (manifest_dst, f"{board_name}/manifest.bin"),
+                    (sig_dst, f"{board_name}/manifest.sig"),
                 ]:
                     dst = tmp_dir / rel
                     shutil.copyfile(src, dst)
@@ -293,9 +300,9 @@ def stage_generation(
                         os.fsync(fd)
                     finally:
                         os.close(fd)
-                fsync_dir(tmp_dir / "TB322FC")
+                fsync_dir(tmp_dir / board_name)
                 fsync_dir(tmp_dir)
-                os.chmod(tmp_dir / "TB322FC", 0o755)
+                os.chmod(tmp_dir / board_name, 0o755)
                 os.chmod(tmp_dir, 0o755)
                 os.replace(tmp_dir, target_dir)
                 fsync_dir(armada_dir)
@@ -311,14 +318,21 @@ def stage_generation(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("toplevel", help="Default NixOS system toplevel store path")
+    parser.add_argument("--board", required=True, help="Target kShimC board subdirectory name (e.g. TB322FC, TB323FU, TB710FU)")
+    parser.add_argument("--board-id", type=int, default=None, help="Numeric kShimC device_board enum id (inferred for known --board)")
+    parser.add_argument("--dtb", required=True, help="Relative DTB path under kernel dtbs/ (e.g. qcom/sm8750-lenovo-elden.dtb)")
     parser.add_argument("--boot-dir", default="/boot", help="Mounted BOOT ext4 directory")
     parser.add_argument("--profiles-dir", default="/nix/var/nix/profiles", help="NixOS system profiles dir")
     parser.add_argument("--limit", type=int, default=6, help="Max generations to expose in kShimC menu (1..8)")
-    parser.add_argument("--dtb", default="qcom/sm8750-lenovo-elden.dtb", help="Relative DTB path")
-    parser.add_argument("--key", default="/etc/kshim-freedom/disk-boot-key.pem", help="ECDSA P-256 private key")
-    parser.add_argument("--pub", default="/etc/kshim-freedom/disk-boot-pub.pem", help="ECDSA P-256 public key")
+    parser.add_argument("--key", default="/etc/kshim/disk-boot-key.pem", help="ECDSA P-256 private key")
+    parser.add_argument("--pub", default="/etc/kshim/disk-boot-pub.pem", help="ECDSA P-256 public key")
     parser.add_argument("--extra-cmdline", default="", help="Space-separated extra kernel cmdline tokens")
     args = parser.parse_args()
+
+    board_name = args.board.strip()
+    board_id = args.board_id if args.board_id is not None else BOARD_IDS.get(board_name)
+    if board_id is None:
+        raise ValueError(f"Unknown --board '{board_name}'; pass --board-id explicitly (known: {', '.join(BOARD_IDS)})")
 
     limit = max(1, min(8, args.limit))
     boot_dir = Path(args.boot_dir)
@@ -340,13 +354,22 @@ def main() -> int:
     for gen_num, toplevel, date_str in gens:
         try:
             gen_dir_name, label = stage_generation(
-                armada_dir, gen_num, toplevel, date_str, args.dtb, extra_tokens, key_priv, key_pub
+                armada_dir,
+                gen_num,
+                toplevel,
+                date_str,
+                board_name,
+                board_id,
+                args.dtb,
+                extra_tokens,
+                key_priv,
+                key_pub,
             )
             staged.append((gen_dir_name, label))
         except Exception as exc:
             if not staged:
                 raise
-            print(f"tb322fc-kshim-install: warning: skipping generation #{gen_num}: {exc}", file=sys.stderr)
+            print(f"kshim-nixos-install: warning: skipping generation #{gen_num}: {exc}", file=sys.stderr)
 
     # Write /boot/armada/generations.txt for multi-generation kShimC menu
     index_text = "".join(f"{d}|{lbl}\n" for d, lbl in staged)
@@ -365,7 +388,7 @@ def main() -> int:
             shutil.rmtree(child, ignore_errors=True)
     fsync_dir(armada_dir)
 
-    print(f"tb322fc-kshim-install: published {len(staged)} generation(s) to {armada_dir}:")
+    print(f"kshim-nixos-install: published {len(staged)} generation(s) to {armada_dir}:")
     for d, lbl in staged:
         print(f"  - {lbl} -> {d}")
     return 0
