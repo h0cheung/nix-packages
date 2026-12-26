@@ -85,6 +85,16 @@ let
           echo "$entry" >> "$QCOM_MAKEFILE"
         fi
       done
+
+      # Seed armada_defconfig with defconfig + armada overrides so Kconfig dependencies
+      # (e.g. LEDS_CLASS_MULTICOLOR=y before INPUT_KONKR_SYSBTN=y) are resolved before
+      # nixpkgs generate-config.pl runs its sequential make config pass.
+      {
+        cat "$out/arch/arm64/configs/defconfig"
+        echo ""
+        sed -E '/^[[:space:]]*CONFIG_[A-Z0-9_]+=/ s/[[:space:]]*#.*$//' \
+          "${armadaosFreedomSrc}/packages/kernel/config/armada-kernel.config.overrides"
+      } > "$out/arch/arm64/configs/armada_defconfig"
     '';
 
   # Parse armadaos-freedom's config/armada-kernel.config.overrides into structuredExtraConfig.
@@ -157,7 +167,7 @@ let
         modDirVersion = "${kernelVersion}${localVersion}";
         src = patchedSrc;
 
-        defconfig = "defconfig";
+        defconfig = "armada_defconfig";
         autoModules = false;
         ignoreConfigErrors = true;
 
