@@ -34,8 +34,6 @@ stdenv.mkDerivation {
 
   nativeBuildInputs = [ autoPatchelfHook ];
 
-  sourceRoot = ".";
-
   dontConfigure = true;
   dontBuild = true;
 
