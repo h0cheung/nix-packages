@@ -296,8 +296,8 @@ let
         "$out/share/armada/power-profiles.conf"
 
       mkdir -p "$out/lib/armada/devices"
-      cp -a "${armadaSrc}/system_files/usr/lib/armada/devices/"*.conf "$out/lib/armada/devices/"
-      cp -a system_files/usr/lib/armada/devices/*.conf "$out/lib/armada/devices/"
+      cp --no-preserve=mode "${armadaSrc}/system_files/usr/lib/armada/devices/"*.conf "$out/lib/armada/devices/"
+      cp --no-preserve=mode system_files/usr/lib/armada/devices/*.conf "$out/lib/armada/devices/"
 
       install -Dm644 system_files/usr/lib/systemd/system/armada-powerd.service \
         "$out/lib/systemd/system/armada-powerd.service"
