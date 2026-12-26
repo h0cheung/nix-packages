@@ -156,6 +156,8 @@ let
     pname = "weatherd";
     subdir = "services/weather/weatherd";
     description = "Session D-Bus weather provider for Denial backed by Open-Meteo";
+    nativeBuildInputs = [ pkgs.pkg-config ];
+    buildInputs = [ pkgs.aws-lc ];
     postInstall = ''
       install -Dm644 packaging/weatherd.service "$out/lib/systemd/user/weatherd.service"
       install -Dm644 packaging/org.denialwm.Weather.service \

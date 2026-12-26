@@ -179,7 +179,7 @@ let
         "$out/share/qcom/conf.d/tb322fc.yaml"
       install -Dm644 obs/fastrpc/fastrpc.conf \
         "$out/lib/modules-load.d/fastrpc.conf"
-      install -Dm644 obs/hexagonrpc/hexagonrpcd-cdsp.service \
+      install -Dm644 ${./hexagonrpcd-cdsp.service} \
         "$out/lib/systemd/system/hexagonrpcd-cdsp.service"
 
       substituteInPlace "$out/lib/systemd/system/hexagonrpcd-cdsp.service" \
@@ -221,8 +221,10 @@ let
       runHook preInstall
       install -Dm644 rootfs/camera/70-libcamera-dma-heap.rules \
         "$out/lib/udev/rules.d/70-libcamera-dma-heap.rules"
-      install -Dm644 rootfs/camera/tb322fc-camera.conf \
-        "$out/lib/modules-load.d/tb322fc-camera.conf"
+      install -Dm644 /dev/stdin "$out/lib/modules-load.d/tb322fc-camera.conf" <<'EOF'
+# libcamera's software ISP needs /dev/dma_heap/system for preview buffers.
+system_heap
+EOF
       runHook postInstall
     '';
 
@@ -260,9 +262,9 @@ let
         "$fw/ath12k/WCN7860/hw2.0" \
         "$fw/awinic" \
         "$fw/qca/lenovo/tb322fc" \
-        "$fw/qcom/sm8750"
+        "$fw/qcom/sm8750/lenovo/elden"
 
-      # Static board firmware bundled in ArmadaOS-Freedom (Wi-Fi, BT, GPU, ADSP, audio topology, haptics, touch)
+      # Static board firmware bundled in ArmadaOS-Freedom (Wi-Fi, BT, GPU, ADSP, VPU, audio topology, haptics, touch)
       cp -a system_files/usr/lib/firmware/ath12k/WCN7860/hw2.0/. "$fw/ath12k/WCN7860/hw2.0/"
       install -Dm644 system_files/usr/lib/firmware/qca/brhbtfw20.tlv "$fw/qca/brhbtfw20.tlv"
       install -Dm644 system_files/usr/lib/firmware/qca/lenovo/tb322fc/brhbtnv20.bin \
@@ -271,6 +273,7 @@ let
       install -Dm644 system_files/usr/lib/firmware/qcom/gen80000_sqe.fw "$fw/qcom/gen80000_sqe.fw"
       install -Dm644 system_files/usr/lib/firmware/qcom/sm8750/gen80000_zap.mbn \
         "$fw/qcom/sm8750/gen80000_zap.mbn"
+      cp -a system_files/usr/lib/firmware/qcom/sm8750/lenovo/elden/. "$fw/qcom/sm8750/lenovo/elden/"
       install -Dm644 system_files/usr/lib/firmware/qcom/sm8750/Lenovo-Y700-Gen4-tplg.bin \
         "$fw/qcom/sm8750/Lenovo-Y700-Gen4-tplg.bin"
       cp -a system_files/usr/lib/firmware/qcom/sm8750/adsp.* "$fw/qcom/sm8750/"

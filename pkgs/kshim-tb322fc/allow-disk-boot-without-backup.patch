@@ -1,0 +1,30 @@
+--- a/src/drivers/storage_ufs_settings.c
++++ b/src/drivers/storage_ufs_settings.c
+@@ -207,9 +207,24 @@
+ 	if (!b || !b->preflight || !reader)
+ 		return -1;
+ 
+-	r = begin_config(b, false, &current);
+-	if (r)
+-		return r;
++	if (b->settings.source == KSHIM_SETTINGS_INTERNAL) {
++		r = begin_config(b, false, &current);
++		if (r)
++			return r;
++	} else if (b->load_status == KSHIM_STORAGE_NOT_FOUND &&
++	           b->block_size && b->block_count) {
++		r = start(b, false);
++		if (r)
++			return r;
++		if (b->lun.block.block_size != b->block_size ||
++		    b->lun.block.block_count != b->block_count) {
++			b->begin_status = KSHIM_STORAGE_FORMAT;
++			fr = finish(b);
++			return fr ? fr : KSHIM_STORAGE_FORMAT;
++		}
++	} else {
++		return KSHIM_STORAGE_FORMAT;
++	}
+ 
+ 	r = reader(&b->lun.block, ctx);
+ 

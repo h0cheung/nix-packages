@@ -4,7 +4,7 @@
   pkgs,
   armadaosFreedomSrc,
   tb322fcLinuxSrc,
-  diskBootPubKey ? "${tb322fcLinuxSrc}/packages/kshim-freedom/disk-boot-pub.pem",
+  diskBootPubKey ? ./disk-boot-pub.pem,
 }:
 
 let
@@ -78,8 +78,8 @@ let
       for p in \
         "${tb322fcLinuxSrc}/packages/kshim-freedom/neutral-linux-menu-labels.patch" \
         "${tb322fcLinuxSrc}/packages/kshim-freedom/qcom-reboot-v7-spmi.patch" \
-        "${tb322fcLinuxSrc}/packages/kshim-freedom/neutral-boot-partition-label.patch" \
-        "${tb322fcLinuxSrc}/packages/kshim-freedom/allow-disk-boot-without-backup.patch" \
+        "${./neutral-boot-partition-label.patch}" \
+        "${./allow-disk-boot-without-backup.patch}" \
         "${tb322fcLinuxSrc}/packages/kshim-freedom/crdk-pinned-archive.patch" \
         "${tb322fcLinuxSrc}/packages/kshim-freedom/libfdt-stdlib-include.patch" \
         "${./0005-multigen-disk-boot.patch}"; do
@@ -151,7 +151,7 @@ PY
       cp -a packages/kshim-tools/vendor/packer/. "$workdir/packer/"
       chmod -R u+w "$workdir/packer"
       patch --batch --fuzz=0 -p1 -d "$workdir/packer" \
-        -i "${tb322fcLinuxSrc}/packages/kshim-freedom/packer-disk-linux.patch"
+        -i "${./packer-disk-linux.patch}"
       substituteInPlace "$workdir/packer/CMakeLists.txt" \
         --replace-fail ' -static' ""
       cmake -S "$workdir/packer" -B "$workdir/packer-build" -G Ninja -DBUILD_SHIMS=OFF
