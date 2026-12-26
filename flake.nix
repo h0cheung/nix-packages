@@ -43,6 +43,12 @@
       url = "github:xxnuo/gemini-desktop-linux/v1.28.7-3";
       flake = false;
     };
+
+    msime = {
+      # Automatically kept in sync with latest linux-v* GitHub Release via scripts/update-msime.sh
+      url = "github:metasequoiaime/msime/linux-v0.20.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -56,6 +62,7 @@
       macsimize6,
       mac-tahoe,
       gemini-desktop-src,
+      msime,
     }@inputs:
     let
       supportedSystems = [
@@ -90,6 +97,7 @@
             let
               macTahoePkgs = mac-tahoe.lib.mkPackages pkgs;
               denial = pkgs.callPackage ./pkgs/denial { };
+              msimePkgs = msime.overlays.default pkgs pkgs;
             in
             {
               appmenu-gtk3-module = pkgs.callPackage ./pkgs/appmenu-gtk3-module.nix {
@@ -107,6 +115,9 @@
               gemini-desktop = pkgs.callPackage ./pkgs/gemini-desktop {
                 src = gemini-desktop-src;
               };
+              msime = msimePkgs.msime-fcitx5;
+              msime-fcitx5 = msimePkgs.msime-fcitx5;
+              msime-ibus = msimePkgs.msime-ibus;
             }
             // nixpkgs.lib.optionalAttrs (system == "aarch64-linux") {
               denial-apps = pkgs.callPackage ./pkgs/denial-apps { };
@@ -184,6 +195,7 @@
         };
 
       nixosModules.denial = import ./pkgs/denial/module.nix { inherit self; };
+      nixosModules.msime = import ./pkgs/msime/module.nix { inherit self msime; };
 
       overlays.default = final: prev:
         let
