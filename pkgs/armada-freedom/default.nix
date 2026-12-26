@@ -32,6 +32,10 @@ let
       pkgs.makeWrapper
     ];
 
+    buildInputs = [
+      pkgs.python3
+    ];
+
     nativeCheckInputs = [
       pkgs.python3
       pkgs.dtc
@@ -76,18 +80,26 @@ let
       install -Dm755 ../../repack_boot_v4.py "$out/libexec/armada/kshim-tools/repack_boot_v4.py"
       install -Dm755 ../../avbtool.py "$out/libexec/armada/kshim-tools/avbtool.py"
 
+      install -Dm644 ../../../../../system_files/usr/lib/armada/bootimg-args \
+        "$out/lib/armada/bootimg-args"
+
+      # Omit ostree/bootc-only hooks (armada-kshim-sync, armada-bootimg-update/finalize)
+      # which depend on /usr/bin/ostree and /usr/bin/bootc and do not apply on NixOS.
       for script in \
         kshim-build-boot.py \
         kshim-select-boot.py \
         kshim-write-boot.py \
         armada-kshim-prepare \
-        armada-kshim-state \
-        armada-kshim-sync \
-        armada-bootimg-update \
-        armada-bootimg-finalize; do
+        armada-kshim-state; do
         install -Dm755 "../../../../../system_files/usr/libexec/armada/$script" \
           "$out/libexec/armada/$script"
       done
+
+      substituteInPlace \
+        "$out/libexec/armada/armada-kshim-prepare" \
+        "$out/libexec/armada/armada-kshim-state" \
+        --replace-fail "/usr/libexec/armada" "$out/libexec/armada" \
+        --replace-fail "/usr/lib/armada" "$out/lib/armada"
 
       mkdir -p "$out/bin"
       for bin in MultiBootKernelPatcher UnpackTool; do
@@ -191,14 +203,14 @@ let
         "$out/libexec/armada/mtp-gadget"
       install -Dm644 system_files/usr/lib/armada/storage-lib \
         "$out/lib/armada/storage-lib"
+      # Standalone MTP unit only; omit 50-usb-network.conf drop-in which depends on unpackaged usb-network.
       install -Dm644 system_files/usr/lib/systemd/system/armada-mtp.service \
         "$out/lib/systemd/system/armada-mtp.service"
-      install -Dm644 system_files/usr/lib/systemd/system/armada-mtp.service.d/50-usb-network.conf \
-        "$out/lib/systemd/system/armada-mtp.service.d/50-usb-network.conf"
 
       substituteInPlace "$out/libexec/armada/mtp-gadget" \
         --replace-fail "/usr/lib/armada/storage-lib" "$out/lib/armada/storage-lib" \
-        --replace-fail "/usr/sbin/modprobe" "${pkgs.kmod}/bin/modprobe"
+        --replace-fail "/usr/sbin/modprobe" "${pkgs.kmod}/bin/modprobe" \
+        --replace-fail "/usr/bin/systemd-id128" "${pkgs.systemd}/bin/systemd-id128"
 
       substituteInPlace "$out/lib/systemd/system/armada-mtp.service" \
         --replace-fail "/usr/libexec/armada/mtp-gadget" "$out/libexec/armada/mtp-gadget" \
@@ -248,6 +260,12 @@ let
         --replace-fail "/usr/bin/python3" "${pkgs.python3}/bin/python3" \
         --replace-fail "/usr/lib/armada/armada_sleep_debug.py" "$out/lib/armada/armada_sleep_debug.py"
 
+      substituteInPlace "$out/lib/armada/armada_sleep_debug.py" \
+        --replace-fail "'/usr/bin/journalctl'" "'${pkgs.systemd}/bin/journalctl'" \
+        --replace-fail "'/usr/bin/systemctl'" "'${pkgs.systemd}/bin/systemctl'" \
+        --replace-fail "'/usr/libexec/armada/device-env'" "'${armada-powerd-armada-freedom}/libexec/armada/device-env'" \
+        --replace-fail "'/usr/bin/armada-sleep-debug'" "'$out/bin/armada-sleep-debug'"
+
       substituteInPlace "$out/lib/systemd/system/armada-save-devcoredump@.service" \
         --replace-fail "/usr/libexec/armada/save-devcoredump" "$out/libexec/armada/save-devcoredump"
 
@@ -292,6 +310,8 @@ let
         "$out/libexec/armada/device-env"
       install -Dm644 system_files/usr/lib/armada/armada_perf.py \
         "$out/lib/armada/armada_perf.py"
+      install -Dm644 "${armadaSrc}/system_files/usr/lib/armada/armada_fan.py" \
+        "$out/lib/armada/armada_fan.py"
       install -Dm644 system_files/usr/share/armada/power-profiles.conf \
         "$out/share/armada/power-profiles.conf"
 
@@ -310,6 +330,9 @@ let
         install -Dm644 "${armadaSrc}/system_files/usr/share/dbus-1/system.d/$f" \
           "$out/share/dbus-1/system.d/$f"
       done
+
+      substituteInPlace "$out/libexec/armada/device-env" \
+        --replace-fail "/usr/lib/armada/devices" "$out/lib/armada/devices"
 
       substituteInPlace "$out/libexec/armada/armada-powerd" \
         --replace-fail "#!/usr/bin/env python3" "#!${armadaPowerdPython}/bin/python3" \

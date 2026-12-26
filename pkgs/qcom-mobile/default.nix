@@ -80,9 +80,11 @@ let
       pkgs.libyaml
     ];
 
+    # Point FastRPC at the merged NixOS system profile path so board packages (e.g. tb322fc-cdsp)
+    # can provide share/qcom/conf.d/*.yaml and share/qcom/<board>/dsp via environment.pathsToLink.
     configureFlags = [
       "--disable-static"
-      "--with-config-base-dir=${placeholder "out"}/share/qcom/"
+      "--with-config-base-dir=/run/current-system/sw/share/qcom/"
     ];
 
     # Only CDSP client libraries are needed; avoid building upstream ADSP daemons.
@@ -173,6 +175,10 @@ let
       # libva resolves the driver through the DRM driver name (msm) or explicit LIBVA_DRIVER_NAME=qcom.
       ln -s v4l2_drv_video.so "$out/lib/dri/msm_drv_video.so"
       ln -s v4l2_drv_video.so "$out/lib/dri/qcom_drv_video.so"
+
+      # Meson installs iris-node.sh under share/iris-vaapi, while iris-device-check & iris-verify look under lib/iris-vaapi.
+      mkdir -p "$out/lib/iris-vaapi"
+      ln -s "$out/share/iris-vaapi/iris-node.sh" "$out/lib/iris-vaapi/iris-node.sh"
 
       # Rename helper scripts to match upstream Arch/Fedora packaging and ensure v4l2-ctl is on PATH.
       for s in iris-device-check iris-verify iris-configure-clients; do
