@@ -97,7 +97,26 @@
             let
               macTahoePkgs = mac-tahoe.lib.mkPackages pkgs;
               denial = pkgs.callPackage ./pkgs/denial { };
-              msimePkgs = msime.overlays.default pkgs pkgs;
+              # Work around pnpm >= 11.6 rejecting msime's offline pnpm-lock.nix
+              # `tarball: 'file:/nix/store/...'` rewrites (ERR_PNPM_RESOLUTION_SHAPE_MISMATCH
+              # and ERR_PNPM_LOCAL_SUBDEP_NOT_ALLOWED). Every /nix/store/ tarball is already
+              # integrity-verified by Nix fetchurl; scoped strictly to msime's build toolchain.
+              msimeHostPkgs = pkgs.extend (
+                _: prev: {
+                  pnpm_11 = prev.pnpm_11.overrideAttrs (old: {
+                    postInstall = (old.postInstall or "") + ''
+                      substituteInPlace "$out/libexec/pnpm/dist/pnpm.mjs" \
+                        --replace-fail \
+                          'return typeof tarball === "string" && stripFileUrlPrefix(tarball) != null;' \
+                          'return typeof tarball === "string" && !tarball.startsWith("file:/nix/store/") && stripFileUrlPrefix(tarball) != null;' \
+                        --replace-fail \
+                          'return /^https?:\/\//i.test(tarball) && !isGitHostedTarballUrl(tarball);' \
+                          'return (/^https?:\/\//i.test(tarball) || tarball.startsWith("file:/nix/store/")) && !isGitHostedTarballUrl(tarball);'
+                    '';
+                  });
+                }
+              );
+              msimePkgs = msime.overlays.default msimeHostPkgs msimeHostPkgs;
             in
             {
               appmenu-gtk3-module = pkgs.callPackage ./pkgs/appmenu-gtk3-module.nix {
