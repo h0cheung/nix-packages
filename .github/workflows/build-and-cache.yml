@@ -205,6 +205,7 @@ jobs:
           ./scripts/ci-build-and-push.sh "denial-x86_64-linux" "denial"
           ./scripts/ci-build-and-push.sh "denial-plugin-manager-x86_64-linux" "denial-plugin-manager"
           ./scripts/ci-build-and-push.sh "gemini-desktop-x86_64-linux" "gemini-desktop"
+          ./scripts/ci-build-and-push.sh "pipewire-lhdc-x86_64-linux" "pipewire-lhdc"
 
   # Dedicated runner for Paseo Bun AOT on x86_64-linux (RAM & disk headroom for Expo + Bun AOT)
   build-x86_64-linux-paseo-bun:
@@ -346,6 +347,7 @@ jobs:
           ./scripts/ci-build-and-push.sh "denial-plugin-manager-aarch64-linux" "denial-plugin-manager"
           ./scripts/ci-build-and-push.sh "denial-apps-aarch64-linux" "denial-apps"
           ./scripts/ci-build-and-push.sh "gemini-desktop-aarch64-linux" "gemini-desktop"
+          ./scripts/ci-build-and-push.sh "pipewire-lhdc-aarch64-linux" "pipewire-lhdc"
 
   # Dedicated runner for MSIME on aarch64-linux (parallel with main aarch64-linux job for RAM/disk/time headroom)
   build-aarch64-linux-msime:

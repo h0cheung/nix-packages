@@ -116,6 +116,7 @@
                 src = gemini-desktop-src;
               };
               inherit (msimePkgs) msime msime-fcitx5 msime-ibus;
+              pipewire-lhdc = pkgs.callPackage ./pkgs/pipewire-lhdc { };
             }
             // nixpkgs.lib.optionalAttrs (system == "aarch64-linux") {
               denial-apps = pkgs.callPackage ./pkgs/denial-apps { };
