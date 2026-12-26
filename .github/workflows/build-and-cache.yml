@@ -11,7 +11,7 @@ on:
         type: boolean
         default: true
   push:
-    branches: [main, feat/add-msime]
+    branches: [main]
     paths-ignore:
       - "README.md"
   pull_request:
