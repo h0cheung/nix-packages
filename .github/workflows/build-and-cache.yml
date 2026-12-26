@@ -504,7 +504,7 @@ jobs:
           NIX_CACHE_TAG: ${{ github.run_id }}
         run: |
           set -euo pipefail
-          ./scripts/ci-build-and-push.sh "linux-armadaos-freedom-aarch64-linux" "linux-armadaos-freedom"
+          ./scripts/ci-build-and-push.sh "linux-armadaos-freedom-aarch64-linux" "linux-armadaos-freedom" "linux-armadaos-freedom.modules" "linux-armadaos-freedom.dev"
 
   # Dedicated runner for linux-armadaos-freedom-lto (LLVM + ThinLTO) on aarch64-linux
   build-aarch64-linux-kernel-lto:
@@ -549,7 +549,7 @@ jobs:
           NIX_CACHE_TAG: ${{ github.run_id }}
         run: |
           set -euo pipefail
-          ./scripts/ci-build-and-push.sh "linux-armadaos-freedom-lto-aarch64-linux" "linux-armadaos-freedom-lto"
+          ./scripts/ci-build-and-push.sh "linux-armadaos-freedom-lto-aarch64-linux" "linux-armadaos-freedom-lto" "linux-armadaos-freedom-lto.modules" "linux-armadaos-freedom-lto.dev"
 
   build-aarch64-darwin:
     name: Build aarch64-darwin
