@@ -125,11 +125,14 @@ let
     nativeBuildInputs = [ pkgs.pkg-config ];
     buildInputs = [ pkgs.systemd ];
 
-    buildFlags = [
-      "CPPFLAGS=-DCONFIG_USB_SS_SUPPORT=1"
-      "CFLAGS=-O2 -I./inc -Wall -DSYSTEMD_NOTIFY"
-      "LDFLAGS=-lpthread -lrt -lsystemd"
-    ];
+    buildPhase = ''
+      runHook preBuild
+      make -j$NIX_BUILD_CORES \
+        CPPFLAGS="-DCONFIG_USB_SS_SUPPORT=1" \
+        CFLAGS="-O2 -I./inc -Wall -DSYSTEMD_NOTIFY" \
+        LDFLAGS="-lpthread -lrt -lsystemd"
+      runHook postBuild
+    '';
 
     installPhase = ''
       runHook preInstall
