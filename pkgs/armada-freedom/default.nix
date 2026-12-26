@@ -83,21 +83,19 @@ let
       install -Dm644 ../../../../../system_files/usr/lib/armada/bootimg-args \
         "$out/lib/armada/bootimg-args"
 
-      # Omit ostree/bootc-only hooks (armada-kshim-sync, armada-bootimg-update/finalize)
-      # which depend on /usr/bin/ostree and /usr/bin/bootc and do not apply on NixOS.
+      # Omit ostree/bootc-only hooks (armada-kshim-state, armada-kshim-sync,
+      # armada-bootimg-update/finalize) which depend on /usr/bin/ostree and
+      # /usr/bin/bootc and do not apply on NixOS.
       for script in \
         kshim-build-boot.py \
         kshim-select-boot.py \
         kshim-write-boot.py \
-        armada-kshim-prepare \
-        armada-kshim-state; do
+        armada-kshim-prepare; do
         install -Dm755 "../../../../../system_files/usr/libexec/armada/$script" \
           "$out/libexec/armada/$script"
       done
 
-      substituteInPlace \
-        "$out/libexec/armada/armada-kshim-prepare" \
-        "$out/libexec/armada/armada-kshim-state" \
+      substituteInPlace "$out/libexec/armada/armada-kshim-prepare" \
         --replace-fail "/usr/libexec/armada" "$out/libexec/armada" \
         --replace-fail "/usr/lib/armada" "$out/lib/armada"
 
