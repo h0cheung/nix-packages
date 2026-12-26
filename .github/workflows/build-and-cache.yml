@@ -79,6 +79,7 @@ jobs:
           ./scripts/update-mac-tahoe.sh
           bash ./scripts/update-denial.sh
           ./scripts/update-gemini-desktop.sh
+          ./scripts/update-msime.sh
 
       - name: Upload locked snapshot for all platform builders
         uses: actions/upload-artifact@v4
@@ -91,6 +92,7 @@ jobs:
             pkgs/paseo-bun/npm-deps.hash
             pkgs/denial/sources.json
             pkgs/gemini-desktop/sources.json
+            pkgs/msime/pnpm-deps.hash
           retention-days: 1
 
   # Build KaiT2en out-of-tree T2 modules against upstream-cached CachyOS BORE x86_64-v4 kernel
@@ -249,6 +251,51 @@ jobs:
           set -euo pipefail
           ./scripts/ci-build-and-push.sh "paseo-bun-x86_64-linux" "paseo-bun"
 
+  # Dedicated runner for MSIME on x86_64-linux (Rust crane + Tauri/pnpm + CMake + ctest)
+  build-x86_64-linux-msime:
+    name: Build x86_64-linux (MSIME)
+    needs: [prepare]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore locked snapshot
+        uses: actions/download-artifact@v4
+        with:
+          name: locked-snapshot
+          path: .
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost || true
+          df -h
+
+      - name: Configure private cache netrc
+        run: |
+          printf 'machine nix.h0cheung.de\nlogin nix\npassword %s\n' "${{ secrets.NIX_CACHE_DOWNLOAD_TOKEN }}" | sudo tee /etc/nix-cache.netrc >/dev/null
+          sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
+          chmod 600 /etc/nix-cache.netrc
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            netrc-file = /etc/nix-cache.netrc
+            extra-substituters = https://nix.h0cheung.de
+            extra-trusted-public-keys = ${{ env.NIX_CACHE_PUBKEY }}
+
+      - name: Build and push msime (x86_64-linux, zero-egress skip on cache hit)
+        env:
+          NIX_CACHE_DOWNLOAD_TOKEN: ${{ secrets.NIX_CACHE_DOWNLOAD_TOKEN }}
+          NIX_CACHE_UPLOAD_TOKEN: ${{ secrets.NIX_CACHE_UPLOAD_TOKEN }}
+          NIX_SIGNING_KEY: ${{ secrets.NIX_SIGNING_KEY }}
+          NIX_CACHE_TAG: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          ./scripts/ci-build-and-push.sh "msime-x86_64-linux" "msime-fcitx5" "msime-ibus"
+
   build-aarch64-linux:
     name: Build aarch64-linux
     needs: [prepare]
@@ -300,6 +347,51 @@ jobs:
           ./scripts/ci-build-and-push.sh "denial-apps-aarch64-linux" "denial-apps"
           ./scripts/ci-build-and-push.sh "gemini-desktop-aarch64-linux" "gemini-desktop"
 
+  # Dedicated runner for MSIME on aarch64-linux (parallel with main aarch64-linux job for RAM/disk/time headroom)
+  build-aarch64-linux-msime:
+    name: Build aarch64-linux (MSIME)
+    needs: [prepare]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore locked snapshot
+        uses: actions/download-artifact@v4
+        with:
+          name: locked-snapshot
+          path: .
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost || true
+          df -h
+
+      - name: Configure private cache netrc
+        run: |
+          printf 'machine nix.h0cheung.de\nlogin nix\npassword %s\n' "${{ secrets.NIX_CACHE_DOWNLOAD_TOKEN }}" | sudo tee /etc/nix-cache.netrc >/dev/null
+          sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
+          chmod 600 /etc/nix-cache.netrc
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            netrc-file = /etc/nix-cache.netrc
+            extra-substituters = https://nix.h0cheung.de
+            extra-trusted-public-keys = ${{ env.NIX_CACHE_PUBKEY }}
+
+      - name: Build and push msime (aarch64-linux, zero-egress skip on cache hit)
+        env:
+          NIX_CACHE_DOWNLOAD_TOKEN: ${{ secrets.NIX_CACHE_DOWNLOAD_TOKEN }}
+          NIX_CACHE_UPLOAD_TOKEN: ${{ secrets.NIX_CACHE_UPLOAD_TOKEN }}
+          NIX_SIGNING_KEY: ${{ secrets.NIX_SIGNING_KEY }}
+          NIX_CACHE_TAG: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          ./scripts/ci-build-and-push.sh "msime-aarch64-linux" "msime-fcitx5" "msime-ibus"
+
   build-aarch64-darwin:
     name: Build aarch64-darwin
     needs: [prepare]
@@ -346,7 +438,9 @@ jobs:
       - build-x86_64-linux-kernel
       - build-x86_64-linux-apps
       - build-x86_64-linux-paseo-bun
+      - build-x86_64-linux-msime
       - build-aarch64-linux
+      - build-aarch64-linux-msime
       - build-aarch64-darwin
     if: needs.prepare.outputs.should_update == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -365,10 +459,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git diff --quiet flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/denial/sources.json pkgs/gemini-desktop/sources.json; then
+          if git diff --quiet flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/denial/sources.json pkgs/gemini-desktop/sources.json pkgs/msime/pnpm-deps.hash; then
             echo "No lock or source manifest changes to commit."
             exit 0
           fi
-          git add flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/denial/sources.json pkgs/gemini-desktop/sources.json
+          git add flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/denial/sources.json pkgs/gemini-desktop/sources.json pkgs/msime/pnpm-deps.hash
           git commit -m "chore: update flake.lock ($(date -u +%Y-%m-%d)) [skip ci]"
           git push origin HEAD:main
