@@ -71,6 +71,23 @@
         "type": "github"
       }
     },
+    "gemini-desktop-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798089329,
+        "narHash": "sha256-PbH51cixWyhPultqx1pJVa++56TZuO/ZvW0VPCNy4NY=",
+        "owner": "xxnuo",
+        "repo": "gemini-desktop-linux",
+        "rev": "a4c8658f6519e9041ba70d33152aeb5d021c9118",
+        "type": "github"
+      },
+      "original": {
+        "owner": "xxnuo",
+        "ref": "v1.28.7-3",
+        "repo": "gemini-desktop-linux",
+        "type": "github"
+      }
+    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -241,6 +258,7 @@
     },
     "root": {
       "inputs": {
+        "gemini-desktop-src": "gemini-desktop-src",
         "kait2en": "kait2en",
         "mac-tahoe": "mac-tahoe",
         "macsimize6": "macsimize6",

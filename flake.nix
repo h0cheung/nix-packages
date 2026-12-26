@@ -37,6 +37,12 @@
       url = "github:lestercorderomurillo/macos-tahoe-liquid-kde/v0.116.2";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    gemini-desktop-src = {
+      # Automatically kept in sync with latest xxnuo/gemini-desktop-linux GitHub Release via scripts/update-gemini-desktop.sh
+      url = "github:xxnuo/gemini-desktop-linux/v1.28.7-3";
+      flake = false;
+    };
   };
 
   outputs =
@@ -49,6 +55,7 @@
       vala-panel-appmenu,
       macsimize6,
       mac-tahoe,
+      gemini-desktop-src,
     }@inputs:
     let
       supportedSystems = [
@@ -96,6 +103,9 @@
               inherit denial;
               denial-plugin-manager = pkgs.callPackage ./pkgs/denial/plugin-manager.nix {
                 inherit denial;
+              };
+              gemini-desktop = pkgs.callPackage ./pkgs/gemini-desktop {
+                src = gemini-desktop-src;
               };
             }
             // nixpkgs.lib.optionalAttrs (system == "aarch64-linux") {
