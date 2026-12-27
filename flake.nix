@@ -112,6 +112,7 @@
               denial-plugin-manager = pkgs.callPackage ./pkgs/denial/plugin-manager.nix {
                 inherit denial;
               };
+              denial-lid-wake = pkgs.callPackage ./pkgs/denial/lid-wake.nix { };
               gemini-desktop = pkgs.callPackage ./pkgs/gemini-desktop {
                 src = gemini-desktop-src;
               };
