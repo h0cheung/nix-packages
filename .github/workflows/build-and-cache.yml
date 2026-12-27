@@ -428,6 +428,20 @@ jobs:
           sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
           chmod 600 /etc/nix-cache.netrc
 
+      - name: Restore Mesa ccache
+        uses: actions/cache@v4
+        with:
+          path: /var/cache/ccache
+          key: mesa-ccache-${{ runner.arch }}-${{ hashFiles('flake.lock', 'pkgs/armada-freedom/sources.json', 'pkgs/qcom-mobile/default.nix', 'pkgs/qcom-mobile/sources.json') }}
+          restore-keys: |
+            mesa-ccache-${{ runner.arch }}-
+
+      - name: Prepare ccache directory permissions
+        run: |
+          sudo mkdir -p /var/cache/ccache
+          sudo chmod -R a+rwX /var/cache/ccache
+          sudo chmod 1777 /var/cache/ccache
+
       - uses: cachix/install-nix-action@v31
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
@@ -436,6 +450,7 @@ jobs:
             netrc-file = /etc/nix-cache.netrc
             extra-substituters = https://nix.h0cheung.de
             extra-trusted-public-keys = ${{ env.NIX_CACHE_PUBKEY }}
+            extra-sandbox-paths = /var/cache/ccache
 
       - name: Build and push qcom-mobile & tb322fc packages (zero-egress skip on cache hit)
         env:
@@ -464,6 +479,13 @@ jobs:
           ./scripts/ci-build-and-push.sh "networkmanager-qcom-mobile-aarch64-linux" "networkmanager-qcom-mobile"
           ./scripts/ci-build-and-push.sh "libcamera-qcom-mobile-aarch64-linux" "libcamera-qcom-mobile"
           ./scripts/ci-build-and-push.sh "mesa-qcom-mobile-aarch64-linux" "mesa-qcom-mobile"
+
+      - name: Normalize ccache permissions and report size
+        if: always()
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" /var/cache/ccache || true
+          sudo chmod -R a+rX /var/cache/ccache || true
+          du -sh /var/cache/ccache || true
 
   # Dedicated runner for Denial Mobile companion services (Phonewave + Droidloom) on aarch64-linux
   build-aarch64-linux-denial-mobile:
@@ -519,51 +541,6 @@ jobs:
           ./scripts/ci-build-and-push.sh "droidloom-aarch64-linux" "droidloom"
           ./scripts/ci-build-and-push.sh "droidloom-gapps-aarch64-linux" "droidloom-gapps"
 
-  # Dedicated runner for linux-armadaos-freedom (GCC) on aarch64-linux
-  build-aarch64-linux-kernel:
-    name: Build aarch64-linux (Kernel GCC)
-    needs: [prepare]
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Restore locked snapshot
-        uses: actions/download-artifact@v4
-        with:
-          name: locked-snapshot
-          path: .
-
-      - name: Free disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost || true
-          df -h
-
-      - name: Configure private cache netrc
-        run: |
-          printf 'machine nix.h0cheung.de\nlogin nix\npassword %s\n' "${{ secrets.NIX_CACHE_DOWNLOAD_TOKEN }}" | sudo tee /etc/nix-cache.netrc >/dev/null
-          sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
-          chmod 600 /etc/nix-cache.netrc
-
-      - uses: cachix/install-nix-action@v31
-        with:
-          github_access_token: ${{ secrets.GITHUB_TOKEN }}
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-            netrc-file = /etc/nix-cache.netrc
-            extra-substituters = https://nix.h0cheung.de
-            extra-trusted-public-keys = ${{ env.NIX_CACHE_PUBKEY }}
-
-      - name: Build and push linux-armadaos-freedom (zero-egress skip on cache hit)
-        env:
-          NIX_CACHE_DOWNLOAD_TOKEN: ${{ secrets.NIX_CACHE_DOWNLOAD_TOKEN }}
-          NIX_CACHE_UPLOAD_TOKEN: ${{ secrets.NIX_CACHE_UPLOAD_TOKEN }}
-          NIX_SIGNING_KEY: ${{ secrets.NIX_SIGNING_KEY }}
-          NIX_CACHE_TAG: ${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          ./scripts/ci-build-and-push.sh "linux-armadaos-freedom-aarch64-linux" "linux-armadaos-freedom" "linux-armadaos-freedom.modules" "linux-armadaos-freedom.dev"
-
   # Dedicated runner for linux-armadaos-freedom-lto (LLVM + ThinLTO) on aarch64-linux
   build-aarch64-linux-kernel-lto:
     name: Build aarch64-linux (Kernel LLVM ThinLTO)
@@ -590,6 +567,22 @@ jobs:
           sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
           chmod 600 /etc/nix-cache.netrc
 
+      - name: Restore Kernel LTO ccache & ThinLTO cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /var/cache/ccache
+            /var/cache/thinlto
+          key: kernel-lto-ccache-${{ runner.arch }}-${{ hashFiles('pkgs/armada-freedom/sources.json', 'pkgs/linux-armadaos-freedom/**') }}
+          restore-keys: |
+            kernel-lto-ccache-${{ runner.arch }}-
+
+      - name: Prepare cache directory permissions
+        run: |
+          sudo mkdir -p /var/cache/ccache /var/cache/thinlto
+          sudo chmod -R a+rwX /var/cache/ccache /var/cache/thinlto
+          sudo chmod 1777 /var/cache/ccache /var/cache/thinlto
+
       - uses: cachix/install-nix-action@v31
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
@@ -598,6 +591,7 @@ jobs:
             netrc-file = /etc/nix-cache.netrc
             extra-substituters = https://nix.h0cheung.de
             extra-trusted-public-keys = ${{ env.NIX_CACHE_PUBKEY }}
+            extra-sandbox-paths = /var/cache/ccache /var/cache/thinlto
 
       - name: Build and push linux-armadaos-freedom-lto (zero-egress skip on cache hit)
         env:
@@ -608,6 +602,13 @@ jobs:
         run: |
           set -euo pipefail
           ./scripts/ci-build-and-push.sh "linux-armadaos-freedom-lto-aarch64-linux" "linux-armadaos-freedom-lto" "linux-armadaos-freedom-lto.modules" "linux-armadaos-freedom-lto.dev"
+
+      - name: Normalize cache permissions and report sizes
+        if: always()
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" /var/cache/ccache /var/cache/thinlto || true
+          sudo chmod -R a+rX /var/cache/ccache /var/cache/thinlto || true
+          du -sh /var/cache/ccache /var/cache/thinlto || true
 
   build-aarch64-darwin:
     name: Build aarch64-darwin
@@ -660,7 +661,6 @@ jobs:
       - build-aarch64-linux-msime
       - build-aarch64-linux-qcom
       - build-aarch64-linux-denial-mobile
-      - build-aarch64-linux-kernel
       - build-aarch64-linux-kernel-lto
       - build-aarch64-darwin
     if: needs.prepare.outputs.should_update == 'true' && github.ref == 'refs/heads/main'

@@ -206,80 +206,99 @@ let
     THERMAL_GOV_USER_SPACE = lib.mkForce lib.kernel.yes;
   };
 
-  llvmStdenv = pkgs.overrideCC pkgs.llvmPackages.stdenv (
-    pkgs.llvmPackages.clang.override {
-      bintools = pkgs.llvmPackages.bintools;
-    }
-  );
-
-  mkArmadaKernel =
-    {
-      pname,
-      localVersion,
-      useLLVM ? false,
-    }:
-    pkgs.buildLinux (
-      {
-        inherit pname;
-        version = kernelVersion;
-        modDirVersion = "${lib.versions.pad 3 kernelVersion}${localVersion}";
-        src = patchedSrc;
-
-        defconfig = "armada_defconfig";
-        autoModules = false;
-        ignoreConfigErrors = true;
-
-        structuredExtraConfig =
-          commonStructuredExtraConfig
-          // {
-            LOCALVERSION = lib.mkForce (lib.kernel.freeform localVersion);
-          }
-          // lib.optionalAttrs useLLVM (
-            {
-              LTO_CLANG_THIN = lib.mkForce lib.kernel.yes;
-              LTO_NONE = lib.mkForce lib.kernel.no;
-            }
-            // lib.optionalAttrs isKernel74 {
-              # Linux 7.4 RUST depends on `!DEBUG_INFO_BTF || (PAHOLE_HAS_LANG_EXCLUDE && !LTO)`.
-              # Disable DEBUG_INFO_BTF on LTO builds so CONFIG_RUST & ANDROID_BINDER_IPC_RUST survive.
-              DEBUG_INFO_BTF = lib.mkForce lib.kernel.no;
-            }
-          );
-
-        extraMeta = {
-          description =
-            "armadaos-freedom Linux ${kernelVersion} kernel with Qualcomm Iris VA-API patches"
-            + lib.optionalString useLLVM " (LLVM + ThinLTO)";
-          homepage = "https://github.com/ArmadaOS-Freedom/armadaos-freedom";
-          platforms = [ "aarch64-linux" ];
-        };
-      }
-      // lib.optionalAttrs useLLVM {
-        stdenv = llvmStdenv;
-        extraMakeFlags = [
-          "LLVM=1"
-          "LLVM_IAS=1"
-        ];
-      }
-    );
-
-  linux-armadaos-freedom = mkArmadaKernel {
-    pname = "linux-armadaos-freedom";
-    localVersion = "-armadaos-freedom";
-    useLLVM = false;
+  llvmClangBase = pkgs.llvmPackages.clang.override {
+    bintools = pkgs.llvmPackages.bintools;
   };
 
-  linux-armadaos-freedom-lto = mkArmadaKernel {
+  # Wrap clang with ccache automatically when a writable /var/cache/ccache is mounted
+  # into the Nix sandbox (e.g. CI via extra-sandbox-paths). Otherwise CCACHE_DISABLE=1
+  # bypasses caching with identical derivation outPath and zero runtime closure impact.
+  llvmClangCached = pkgs.ccacheWrapper.override {
+    cc = llvmClangBase;
+    extraConfig = ''
+      export CCACHE_COMPRESS=1
+      export CCACHE_COMPRESSLEVEL=6
+      export CCACHE_BASEDIR=/build
+      export CCACHE_NOHASHDIR=1
+      export CCACHE_SLOPPINESS=file_macro,time_macros,include_file_mtime,include_file_ctime,locale
+      export CCACHE_MAXSIZE=4G
+      export CCACHE_COMPILERCHECK="string:${pkgs.llvmPackages.clang-unwrapped}"
+      if [ -d /var/cache/ccache ] && [ -w /var/cache/ccache ]; then
+        export CCACHE_DIR=/var/cache/ccache
+        export CCACHE_UMASK=000
+      else
+        export CCACHE_DISABLE=1
+      fi
+    '';
+  };
+
+  llvmStdenv = pkgs.overrideCC pkgs.llvmPackages.stdenv llvmClangCached;
+
+  # Enable ld.lld ThinLTO backend caching strictly for the vmlinux.o link when a writable
+  # /var/cache/thinlto directory is mounted into the sandbox.
+  ldLldCached = pkgs.writeShellScript "ld.lld-cached" ''
+    if [ -d /var/cache/thinlto ] && [ -w /var/cache/thinlto ]; then
+      prev=""
+      link_vmlinux_o=0
+      skip=0
+      for arg in "$@"; do
+        case "$arg" in
+          --thinlto-cache-dir*|--thinlto-index-only*)
+            skip=1
+            ;;
+        esac
+        if [ "$prev" = "-o" ] && [ "$arg" = "vmlinux.o" ]; then
+          link_vmlinux_o=1
+        fi
+        prev="$arg"
+      done
+      if [ "$link_vmlinux_o" = "1" ] && [ "$skip" = "0" ]; then
+        exec ${pkgs.llvmPackages.bintools}/bin/ld.lld \
+          --thinlto-cache-dir=/var/cache/thinlto \
+          --thinlto-cache-policy=cache_size_bytes=3221225472:prune_interval=0s \
+          "$@"
+      fi
+    fi
+    exec ${pkgs.llvmPackages.bintools}/bin/ld.lld "$@"
+  '';
+
+  linux-armadaos-freedom-lto = pkgs.buildLinux {
     pname = "linux-armadaos-freedom-lto";
-    localVersion = "-armadaos-freedom-lto";
-    useLLVM = true;
+    version = kernelVersion;
+    modDirVersion = "${lib.versions.pad 3 kernelVersion}-armadaos-freedom-lto";
+    src = patchedSrc;
+
+    stdenv = llvmStdenv;
+    defconfig = "armada_defconfig";
+    autoModules = false;
+    ignoreConfigErrors = true;
+    extraMakeFlags = [
+      "LLVM=1"
+      "LLVM_IAS=1"
+      "LD=${ldLldCached}"
+    ];
+
+    structuredExtraConfig =
+      commonStructuredExtraConfig
+      // {
+        LOCALVERSION = lib.mkForce (lib.kernel.freeform "-armadaos-freedom-lto");
+        LTO_CLANG_THIN = lib.mkForce lib.kernel.yes;
+        LTO_NONE = lib.mkForce lib.kernel.no;
+      }
+      // lib.optionalAttrs isKernel74 {
+        # Linux 7.4 RUST depends on `!DEBUG_INFO_BTF || (PAHOLE_HAS_LANG_EXCLUDE && !LTO)`.
+        # Disable DEBUG_INFO_BTF on LTO builds so CONFIG_RUST & ANDROID_BINDER_IPC_RUST survive.
+        DEBUG_INFO_BTF = lib.mkForce lib.kernel.no;
+      };
+
+    extraMeta = {
+      description = "armadaos-freedom Linux ${kernelVersion} kernel with Qualcomm Iris VA-API patches (LLVM + ThinLTO)";
+      homepage = "https://github.com/ArmadaOS-Freedom/armadaos-freedom";
+      platforms = [ "aarch64-linux" ];
+    };
   };
 in
 {
-  inherit
-    linux-armadaos-freedom
-    linux-armadaos-freedom-lto
-    ;
-  linuxPackages_armadaos_freedom = pkgs.linuxPackagesFor linux-armadaos-freedom;
+  inherit linux-armadaos-freedom-lto;
   linuxPackages_armadaos_freedom_lto = pkgs.linuxPackagesFor linux-armadaos-freedom-lto;
 }
