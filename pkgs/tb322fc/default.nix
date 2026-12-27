@@ -2,7 +2,8 @@
   pkgs,
   lib,
   tb322fcLinuxSrc,
-  armadaosFreedomSrc,
+  freedomSubPath,
+  freedomSlice,
   libssc-qcom-mobile,
   thermald-qcom-mobile,
   hexagonrpc-qcom-mobile,
@@ -13,6 +14,32 @@
 let
   sources = builtins.fromJSON (builtins.readFile ../qcom-mobile/sources.json);
   tb322fcVersion = "0-unstable-${sources.tb322fc-linux.date}";
+
+  hexagonrpcdService = freedomSubPath "tb322fc-hexagonrpcd.service" "system_files/usr/lib/systemd/system/tb322fc-hexagonrpcd.service";
+
+  tb322fcFirmwareSrc = freedomSlice "tb322fc-firmware-src" [
+    "system_files/usr/lib/firmware/ath12k/WCN7860/hw2.0"
+    "system_files/usr/lib/firmware/qca/brhbtfw20.tlv"
+    "system_files/usr/lib/firmware/qca/brhperifw20.tlv"
+    "system_files/usr/lib/firmware/qca/brhperinv20.bin"
+    "system_files/usr/lib/firmware/qca/tmel_peach_20.elf"
+    "system_files/usr/lib/firmware/qca/lenovo/tb322fc/brhbtnv20.bin"
+    "system_files/usr/lib/firmware/qcom/gen80000_gmu.bin"
+    "system_files/usr/lib/firmware/qcom/gen80000_sqe.fw"
+    "system_files/usr/lib/firmware/qcom/sm8750/gen80000_zap.mbn"
+    "system_files/usr/lib/firmware/qcom/sm8750/lenovo/elden"
+    "system_files/usr/lib/firmware/qcom/sm8750/Lenovo-Y700-Gen4-tplg.bin"
+    "system_files/usr/lib/firmware/qcom/sm8750"
+    "system_files/usr/lib/firmware/awinic/y700-gen4-haptic.bin"
+    "system_files/usr/lib/firmware/awinic/y700-gen4-speakers.bin"
+    "system_files/usr/lib/firmware/novatek_ts_csot_3k_fw.bin"
+    "system_files/usr/libexec/armada/tb322fc-cdsp-prepare"
+    "system_files/usr/libexec/armada/tb322fc-soccp-prepare"
+    "system_files/usr/libexec/tb710fu/tb710fu-sensors-prepare"
+    "system_files/usr/lib/systemd/system/tb322fc-cdsp-prepare.service"
+    "system_files/usr/lib/systemd/system/tb322fc-soccp-prepare.service"
+    "system_files/usr/lib/systemd/system/tb322fc-sensors-prepare.service"
+  ];
 
   tb322fc-thermal = pkgs.stdenv.mkDerivation {
     pname = "tb322fc-thermal";
@@ -90,7 +117,7 @@ let
 
       # Sandboxed ADSP sensor FastRPC service synced from ArmadaOS-Freedom
       # (triggers tb322fc-sensors-prepare.service to extract stock sensor files read-only)
-      install -Dm644 "${armadaosFreedomSrc}/system_files/usr/lib/systemd/system/tb322fc-hexagonrpcd.service" \
+      install -Dm644 "${hexagonrpcdService}" \
         "$out/lib/systemd/system/tb322fc-hexagonrpcd.service"
 
       substituteInPlace \
@@ -193,7 +220,7 @@ let
   tb322fc-firmware = pkgs.stdenv.mkDerivation {
     pname = "tb322fc-firmware";
     version = tb322fcVersion;
-    src = armadaosFreedomSrc;
+    src = tb322fcFirmwareSrc;
 
     nativeBuildInputs = [
       pkgs.makeWrapper

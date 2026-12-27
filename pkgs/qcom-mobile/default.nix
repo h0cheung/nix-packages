@@ -1,7 +1,7 @@
 {
   pkgs,
   lib,
-  armadaosFreedomSrc,
+  freedomSubPath,
 }:
 
 let
@@ -65,6 +65,31 @@ let
     in
     map (name: "${dir}/${name}") names;
 
+  # Apply upstream Armada patches onto nixpkgs-tracked packages, automatically
+  # skipping patches already merged in the newer nixpkgs upstream release
+  # (detected via clean reverse dry-run) while still failing fast on real conflicts.
+  applyArmadaPatchesScript =
+    dir:
+    let
+      files = patchFilesIn dir [ ];
+    in
+    ''
+      for p in ${lib.escapeShellArgs files}; do
+        if patch -p1 --batch --dry-run -R -f -s < "$p" >/dev/null 2>&1; then
+          echo "Skipping already-upstreamed Armada patch: $(basename "$p")"
+        else
+          echo "Applying Armada patch: $(basename "$p")"
+          patch -p1 --batch --forward --no-backup-if-mismatch -s < "$p"
+        fi
+      done
+    '';
+
+  hexagonrpcPatchesDir = freedomSubPath "armada-hexagonrpc-patches" "packages/hexagonrpc/patches";
+  libsscPatchesDir = freedomSubPath "armada-libssc-patches" "packages/iio-sensor-proxy/libssc-patches";
+  mesaPatchesDir = freedomSubPath "armada-mesa-patches" "packages/mesa/patches";
+  networkmanagerPatchesDir = freedomSubPath "armada-networkmanager-patches" "packages/networkmanager/patches";
+  wpaSupplicantPatchesDir = freedomSubPath "armada-wpa-supplicant-patches" "packages/wpa_supplicant/patches";
+
   fastrpc-qcom-mobile = pkgs.stdenv.mkDerivation {
     pname = "fastrpc-qcom-mobile";
     version = sources.fastrpc.version;
@@ -121,7 +146,7 @@ let
     pname = "hexagonrpc-qcom-mobile";
     version = sources.hexagonrpc.version;
     src = hexagonrpcSrc;
-    patches = (old.patches or [ ]) ++ patchFilesIn "${armadaosFreedomSrc}/packages/hexagonrpc/patches" [ ];
+    patches = (old.patches or [ ]) ++ patchFilesIn hexagonrpcPatchesDir [ ];
     postInstall = (old.postInstall or "") + ''
       # Replace upstream ADSP/SDSP units (boards provide their own sensor units),
       # but ship the generic CDSP FastRPC daemon unit.
@@ -137,9 +162,7 @@ let
     pname = "libssc-qcom-mobile";
     version = sources.libssc.version;
     src = libsscSrc;
-    patches =
-      (old.patches or [ ])
-      ++ patchFilesIn "${armadaosFreedomSrc}/packages/iio-sensor-proxy/libssc-patches" [ ];
+    patches = (old.patches or [ ]) ++ patchFilesIn libsscPatchesDir [ ];
   });
 
   iio-sensor-proxy-qcom-mobile =
@@ -223,12 +246,7 @@ let
 
   mesa-qcom-mobile = pkgs.mesa.overrideAttrs (old: {
     pname = "mesa-qcom-mobile";
-    patches =
-      (old.patches or [ ])
-      ++ patchFilesIn "${armadaosFreedomSrc}/packages/mesa/patches" [
-        # Already merged upstream in Mesa 26.3.3 (src/freedreno/ir3/ir3_array_to_ssa.c).
-        "0015-ir3-array-to-ssa-resolve-trivial-phi-chains.patch"
-      ];
+    postPatch = (old.postPatch or "") + "\n" + applyArmadaPatchesScript mesaPatchesDir;
   });
 
   libcamera-qcom-mobile = pkgs.libcamera.overrideAttrs (old: {
@@ -279,16 +297,12 @@ EOF
 
   networkmanager-qcom-mobile = pkgs.networkmanager.overrideAttrs (old: {
     pname = "networkmanager-qcom-mobile";
-    patches =
-      (old.patches or [ ])
-      ++ patchFilesIn "${armadaosFreedomSrc}/packages/networkmanager/patches" [ ];
+    postPatch = (old.postPatch or "") + "\n" + applyArmadaPatchesScript networkmanagerPatchesDir;
   });
 
   wpa_supplicant-qcom-mobile = pkgs.wpa_supplicant.overrideAttrs (old: {
     pname = "wpa_supplicant-qcom-mobile";
-    patches =
-      (old.patches or [ ])
-      ++ patchFilesIn "${armadaosFreedomSrc}/packages/wpa_supplicant/patches" [ ];
+    postPatch = (old.postPatch or "") + "\n" + applyArmadaPatchesScript wpaSupplicantPatchesDir;
   });
 
   charge-control-qcom-mobile = pkgs.stdenv.mkDerivation {

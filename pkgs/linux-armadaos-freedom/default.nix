@@ -1,7 +1,7 @@
 {
   pkgs,
   lib,
-  armadaosFreedomSrc,
+  freedomSubPath,
   irisVaapiSrc,
 }:
 
@@ -9,6 +9,10 @@ let
   sources = builtins.fromJSON (builtins.readFile ../armada-freedom/sources.json);
   kernelInfo = sources.kernel;
   kernelVersion = kernelInfo.version;
+
+  kernelPatchesDir = freedomSubPath "armada-kernel-patches" "packages/kernel/patches";
+  kernelDtsDir = freedomSubPath "armada-kernel-dts" "packages/kernel/dts";
+  kernelConfigDir = freedomSubPath "armada-kernel-config" "packages/kernel/config";
 
   upstreamSrc = pkgs.fetchurl {
     inherit (kernelInfo) url hash;
@@ -37,9 +41,9 @@ let
       tar -xf "${upstreamSrc}" --strip-components=1 -C "$out"
       cd "$out"
 
-      SERIES_FILE="${armadaosFreedomSrc}/packages/kernel/patches/series"
-      PATCHES_DIR="${armadaosFreedomSrc}/packages/kernel/patches"
-      DTS_DIR="${armadaosFreedomSrc}/packages/kernel/dts"
+      SERIES_FILE="${kernelPatchesDir}/series"
+      PATCHES_DIR="${kernelPatchesDir}"
+      DTS_DIR="${kernelDtsDir}"
 
       echo "==> Applying armadaos-freedom kernel patch series"
       applied=0
@@ -93,7 +97,7 @@ let
         cat "$out/arch/arm64/configs/defconfig"
         echo ""
         sed -E '/^[[:space:]]*CONFIG_[A-Z0-9_]+=/ s/[[:space:]]*#.*$//' \
-          "${armadaosFreedomSrc}/packages/kernel/config/armada-kernel.config.overrides"
+          "${kernelConfigDir}/armada-kernel.config.overrides"
       } > "$out/arch/arm64/configs/armada_defconfig"
     '';
 
@@ -141,7 +145,7 @@ let
     in
     builtins.listToAttrs parsed;
 
-  armadaOverrides = parseOverrides "${armadaosFreedomSrc}/packages/kernel/config/armada-kernel.config.overrides";
+  armadaOverrides = parseOverrides "${kernelConfigDir}/armada-kernel.config.overrides";
 
   commonStructuredExtraConfig = armadaOverrides // {
     # Required by tb322fc-thermal's thermald --exclusive-control.

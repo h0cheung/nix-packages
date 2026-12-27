@@ -128,12 +128,12 @@
                 qcomMobilePkgs = import ./pkgs/qcom-mobile {
                   inherit pkgs;
                   lib = nixpkgs.lib;
-                  inherit (armadaFreedomPkgs) armadaosFreedomSrc;
+                  inherit (armadaFreedomPkgs) freedomSubPath;
                 };
                 tb322fcPkgs = import ./pkgs/tb322fc {
                   inherit pkgs;
                   lib = nixpkgs.lib;
-                  inherit (armadaFreedomPkgs) armadaosFreedomSrc;
+                  inherit (armadaFreedomPkgs) freedomSubPath freedomSlice;
                   inherit (qcomMobilePkgs)
                     tb322fcLinuxSrc
                     libssc-qcom-mobile
@@ -146,7 +146,7 @@
                 kshimArmadaosPkgs = import ./pkgs/kshim-armadaos-freedom {
                   inherit pkgs;
                   lib = nixpkgs.lib;
-                  inherit (armadaFreedomPkgs) armadaosFreedomSrc;
+                  inherit (armadaFreedomPkgs) freedomSlice sliceRev;
                 };
                 phonewavePkgs = import ./pkgs/phonewave {
                   inherit pkgs;
@@ -159,7 +159,7 @@
                 armadaKernelPkgs = import ./pkgs/linux-armadaos-freedom {
                   inherit pkgs;
                   lib = nixpkgs.lib;
-                  inherit (armadaFreedomPkgs) armadaosFreedomSrc;
+                  inherit (armadaFreedomPkgs) freedomSubPath;
                   inherit (qcomMobilePkgs) irisVaapiSrc;
                 };
               in
