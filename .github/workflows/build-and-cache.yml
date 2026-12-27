@@ -80,7 +80,6 @@ jobs:
           bash ./scripts/update-denial.sh
           ./scripts/update-gemini-desktop.sh
           ./scripts/update-msime.sh
-          ./scripts/update-armada-freedom.sh
 
       - name: Upload locked snapshot for all platform builders
         uses: actions/upload-artifact@v4
@@ -94,7 +93,6 @@ jobs:
             pkgs/denial/sources.json
             pkgs/gemini-desktop/sources.json
             pkgs/msime/pnpm-deps.hash
-            pkgs/armada-freedom/sources.json
           retention-days: 1
 
   # Build KaiT2en out-of-tree T2 modules against upstream-cached CachyOS BORE x86_64-v4 kernel
@@ -681,10 +679,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git diff --quiet flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/denial/sources.json pkgs/gemini-desktop/sources.json pkgs/msime/pnpm-deps.hash pkgs/armada-freedom/sources.json; then
+          if git diff --quiet flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/denial/sources.json pkgs/gemini-desktop/sources.json pkgs/msime/pnpm-deps.hash; then
             echo "No lock or source manifest changes to commit."
             exit 0
           fi
-          git add flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/denial/sources.json pkgs/gemini-desktop/sources.json pkgs/msime/pnpm-deps.hash pkgs/armada-freedom/sources.json
+          git add flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/denial/sources.json pkgs/gemini-desktop/sources.json pkgs/msime/pnpm-deps.hash
           git commit -m "chore: update flake.lock ($(date -u +%Y-%m-%d)) [skip ci]"
           git push origin HEAD:main
