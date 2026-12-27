@@ -1,0 +1,13 @@
+{
+  "version": "0.7.7",
+  "platforms": {
+    "x86_64-linux": {
+      "url": "https://github.com/MCDFsteve/Enji/releases/download/v0.7.7/Enji-0.7.7-linux-x64.deb",
+      "hash": "sha256-+J27WdPXmKUp0XNfQcGDNE/8lFN3NDd2qaCsTyzxypw="
+    },
+    "aarch64-linux": {
+      "url": "https://github.com/MCDFsteve/Enji/releases/download/v0.7.7/Enji-0.7.7-linux-arm64.deb",
+      "hash": "sha256-wh61Trw/uBlGeoKb6HcKyeQyWeHy+AbO88gfsdyX7iQ="
+    }
+  }
+}
