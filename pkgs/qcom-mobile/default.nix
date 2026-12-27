@@ -269,6 +269,15 @@ let
 
   mesa-qcom-mobile = (pkgs.mesa.override { stdenv = mesaCcacheStdenv; }).overrideAttrs (old: {
     pname = "mesa-qcom-mobile";
+    # nixpkgs mesa puts buildPackages.stdenv.cc (unwrapped gcc-wrapper) in depsBuildBuild,
+    # which prepends it ahead of stdenv.cc on PATH; explicitly point meson at our ccache wrapper.
+    preConfigure =
+      (old.preConfigure or "")
+      + ''
+        export PATH="${mesaCcacheStdenv.cc}/bin:$PATH"
+        export CC="${mesaCcacheStdenv.cc}/bin/gcc"
+        export CXX="${mesaCcacheStdenv.cc}/bin/g++"
+      '';
     postPatch =
       (old.postPatch or "")
       + "\n"
