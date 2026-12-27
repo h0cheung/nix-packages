@@ -221,6 +221,9 @@ let
       # Static board firmware bundled in ArmadaOS-Freedom (Wi-Fi, BT, GPU, ADSP, VPU, audio topology, haptics, touch)
       cp -a system_files/usr/lib/firmware/ath12k/WCN7860/hw2.0/. "$fw/ath12k/WCN7860/hw2.0/"
       install -Dm644 system_files/usr/lib/firmware/qca/brhbtfw20.tlv "$fw/qca/brhbtfw20.tlv"
+      install -Dm644 system_files/usr/lib/firmware/qca/brhperifw20.tlv "$fw/qca/brhperifw20.tlv"
+      install -Dm644 system_files/usr/lib/firmware/qca/brhperinv20.bin "$fw/qca/brhperinv20.bin"
+      install -Dm644 system_files/usr/lib/firmware/qca/tmel_peach_20.elf "$fw/qca/tmel_peach_20.elf"
       install -Dm644 system_files/usr/lib/firmware/qca/lenovo/tb322fc/brhbtnv20.bin \
         "$fw/qca/lenovo/tb322fc/brhbtnv20.bin"
       install -Dm644 system_files/usr/lib/firmware/qcom/gen80000_gmu.bin "$fw/qcom/gen80000_gmu.bin"
