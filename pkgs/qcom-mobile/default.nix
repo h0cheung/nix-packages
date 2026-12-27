@@ -66,12 +66,12 @@ let
     map (name: "${dir}/${name}") names;
 
   # Apply upstream Armada patches onto nixpkgs-tracked packages, automatically
-  # skipping patches already merged in the newer nixpkgs upstream release
+  # skipping verbatim backports already merged in the newer nixpkgs upstream release
   # (detected via clean reverse dry-run) while still failing fast on real conflicts.
   applyArmadaPatchesScript =
-    dir:
+    dir: exclude:
     let
-      files = patchFilesIn dir [ ];
+      files = patchFilesIn dir exclude;
     in
     ''
       for p in ${lib.escapeShellArgs files}; do
@@ -246,7 +246,14 @@ let
 
   mesa-qcom-mobile = pkgs.mesa.overrideAttrs (old: {
     pname = "mesa-qcom-mobile";
-    postPatch = (old.postPatch or "") + "\n" + applyArmadaPatchesScript mesaPatchesDir;
+    postPatch =
+      (old.postPatch or "")
+      + "\n"
+      + applyArmadaPatchesScript mesaPatchesDir [
+        # Merged upstream in Mesa 26.3.3 with slightly different implementation/comment
+        # wording, so reverse dry-run does not match verbatim.
+        "0015-ir3-array-to-ssa-resolve-trivial-phi-chains.patch"
+      ];
   });
 
   libcamera-qcom-mobile = pkgs.libcamera.overrideAttrs (old: {
@@ -297,12 +304,12 @@ EOF
 
   networkmanager-qcom-mobile = pkgs.networkmanager.overrideAttrs (old: {
     pname = "networkmanager-qcom-mobile";
-    postPatch = (old.postPatch or "") + "\n" + applyArmadaPatchesScript networkmanagerPatchesDir;
+    postPatch = (old.postPatch or "") + "\n" + applyArmadaPatchesScript networkmanagerPatchesDir [ ];
   });
 
   wpa_supplicant-qcom-mobile = pkgs.wpa_supplicant.overrideAttrs (old: {
     pname = "wpa_supplicant-qcom-mobile";
-    postPatch = (old.postPatch or "") + "\n" + applyArmadaPatchesScript wpaSupplicantPatchesDir;
+    postPatch = (old.postPatch or "") + "\n" + applyArmadaPatchesScript wpaSupplicantPatchesDir [ ];
   });
 
   charge-control-qcom-mobile = pkgs.stdenv.mkDerivation {
