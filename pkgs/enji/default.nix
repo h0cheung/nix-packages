@@ -8,6 +8,7 @@
   autoPatchelfHook,
   wrapGAppsHook4,
   makeWrapper,
+  adwaita-icon-theme,
   alsa-lib,
   cairo,
   gdk-pixbuf,
@@ -16,10 +17,12 @@
   graphene,
   gst_all_1,
   gtk4,
+  hicolor-icon-theme,
   libadwaita,
   libpulseaudio,
   libsoup_3,
   pango,
+  shared-mime-info,
   webkitgtk_6_0,
 }:
 let
@@ -54,6 +57,7 @@ stdenvNoCC.mkDerivation {
   ];
 
   buildInputs = [
+    adwaita-icon-theme
     alsa-lib
     cairo
     gdk-pixbuf
@@ -67,10 +71,12 @@ stdenvNoCC.mkDerivation {
     gst_all_1.gst-plugins-ugly
     gst_all_1.gstreamer
     gtk4
+    hicolor-icon-theme
     libadwaita
     libpulseaudio
     libsoup_3
     pango
+    shared-mime-info
     stdenv.cc.cc.lib
     webkitgtk_6_0
   ];
@@ -104,7 +110,14 @@ stdenvNoCC.mkDerivation {
   # sits alongside resources/, icons/, skills/, and bin/enji.
   postFixup = ''
     wrapProgram "$out/opt/com.mcdfsteve.enji/enji" \
-      "''${gappsWrapperArgs[@]}"
+      "''${gappsWrapperArgs[@]}" \
+      --prefix XDG_DATA_DIRS : "${
+        lib.makeSearchPath "share" [
+          adwaita-icon-theme
+          hicolor-icon-theme
+          shared-mime-info
+        ]
+      }"
   '';
 
   doInstallCheck = true;
