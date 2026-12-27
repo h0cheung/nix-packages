@@ -2,6 +2,7 @@
   "armadaos-freedom": {
     "owner": "ArmadaOS-Freedom",
     "repo": "armadaos-freedom",
+    "ref": "feat/tb322fc-linux-7.4",
     "rev": "c673d39e7e160746c838751d75f3312eaa03f61d",
     "date": "2026-12-27",
     "hash": "sha256-h8X1ikURhx9C2LWY8j4ceXV41p7iJG6j9lm6YatTads="
