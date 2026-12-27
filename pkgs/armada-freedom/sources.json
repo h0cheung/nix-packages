@@ -24,6 +24,189 @@
   "kernel": {
     "version": "7.4",
     "url": "mirror://kernel/linux/kernel/v7.x/linux-7.4.tar.xz",
-    "hash": "sha256-WeSkSScQEgwru7QwiiMBN9QOXDrd/aZW70QxU/AsXbY="
+    "hash": "sha256-WeSkSScQEgwru7QwiiMBN9QOXDrd/aZW70QxU/AsXbY=",
+    "enabledBoards74": [
+      "tb322fc"
+    ]
+  },
+  "slices": {
+    "armada-umtp-responder-patches": {
+      "source": "armadaos-freedom",
+      "rev": "c673d39e7e160746c838751d75f3312eaa03f61d",
+      "paths": [
+        "/packages/umtp-responder/patches/"
+      ],
+      "hash": "sha256-n3pmnv+yHy0VX8o0ewX9p1bAr07zgG2XZHX8eotstTs="
+    },
+    "freedom-usb-policy-src": {
+      "source": "armadaos-freedom",
+      "rev": "c673d39e7e160746c838751d75f3312eaa03f61d",
+      "paths": [
+        "/system_files/usr/lib/udev/rules.d/60-armada-usb-autosuspend.rules"
+      ],
+      "hash": "sha256-MfbEsPXPa7lwSSAAlm0BG2im06c1wmQylAPNhel+zmI="
+    },
+    "freedom-mtp-src": {
+      "source": "armadaos-freedom",
+      "rev": "c673d39e7e160746c838751d75f3312eaa03f61d",
+      "paths": [
+        "/system_files/usr/libexec/armada/mtp-gadget",
+        "/system_files/usr/lib/armada/storage-lib",
+        "/system_files/usr/lib/systemd/system/armada-mtp.service"
+      ],
+      "hash": "sha256-guSrdA8Pe8KYx6jc0FJHiXQp3/WWKdrwWM7mcwRmTsE="
+    },
+    "freedom-diagnostics-src": {
+      "source": "armadaos-freedom",
+      "rev": "c673d39e7e160746c838751d75f3312eaa03f61d",
+      "paths": [
+        "/system_files/usr/bin/armada-sleep-debug",
+        "/system_files/usr/lib/armada/armada_sleep_debug.py",
+        "/system_files/usr/lib/systemd/system-sleep/40-armada-wake-ledger",
+        "/system_files/usr/libexec/armada/save-devcoredump",
+        "/system_files/usr/lib/udev/rules.d/70-armada-devcoredump.rules",
+        "/system_files/usr/lib/systemd/system/armada-save-devcoredump@.service",
+        "/system_files/usr/lib/tmpfiles.d/armada-devcoredump.conf"
+      ],
+      "hash": "sha256-kTRPfKJ22OwO+g8OEOxu/20tkNcYulE3S+hG1jI3UgU="
+    },
+    "armada-powerd-freedom-src": {
+      "source": "armadaos-freedom",
+      "rev": "c673d39e7e160746c838751d75f3312eaa03f61d",
+      "paths": [
+        "/system_files/usr/libexec/armada/device-env",
+        "/system_files/usr/libexec/armada/tb322fc-soccp-suspend",
+        "/system_files/usr/lib/armada/armada_perf.py",
+        "/system_files/usr/share/armada/power-profiles.conf",
+        "/system_files/usr/lib/armada/devices/",
+        "/system_files/usr/lib/systemd/system/armada-powerd.service"
+      ],
+      "hash": "sha256-2iQhn3pq+/neDqD8uJDrckeC/zAJS5ZkJfZd0sr3vzM="
+    },
+    "armada-powerd-upstream-src": {
+      "source": "armada",
+      "rev": "4258fd093544984735d4a701961c747a4ba2d005",
+      "paths": [
+        "/system_files/usr/libexec/armada/armada-powerd",
+        "/system_files/usr/lib/armada/armada_fan.py",
+        "/system_files/usr/lib/armada/devices/",
+        "/system_files/usr/share/dbus-1/system-services/org.armada.Power.service",
+        "/system_files/usr/share/dbus-1/system-services/org.freedesktop.UPower.PowerProfiles.service",
+        "/system_files/usr/share/dbus-1/system.d/org.armada.Power.conf",
+        "/system_files/usr/share/dbus-1/system.d/org.freedesktop.UPower.PowerProfiles.conf"
+      ],
+      "hash": "sha256-phAdhFl71pe47QoOtKID9A09OYKYqmUkU5yFtTpMF0U="
+    },
+    "kshim-armadaos-freedom-src": {
+      "source": "armadaos-freedom",
+      "rev": "c673d39e7e160746c838751d75f3312eaa03f61d",
+      "paths": [
+        "/devices/lenovo-tb323fu/boot/kshim-success-source/",
+        "/packages/kshim-tools/vendor/packer/",
+        "/packages/kshim-tools/vendor/repack_boot_v4.py",
+        "/packages/kshim-tools/vendor/avbtool.py"
+      ],
+      "hash": "sha256-4fqSJF9tL9d37DemJm0Yq42HuLEpXt4mMKq4Mh7uY0A="
+    },
+    "armada-kernel-patches": {
+      "source": "armadaos-freedom",
+      "rev": "c673d39e7e160746c838751d75f3312eaa03f61d",
+      "paths": [
+        "/packages/kernel/patches/"
+      ],
+      "hash": "sha256-6cXrwdn8xmcn8tu1uGTLFy1c6itMzSMSIojpx4SE2so="
+    },
+    "armada-kernel-dts": {
+      "source": "armadaos-freedom",
+      "rev": "c673d39e7e160746c838751d75f3312eaa03f61d",
+      "paths": [
+        "/packages/kernel/dts/"
+      ],
+      "hash": "sha256-2YrssngDpmrF/UKEJrvoKgLZuwpBo5eYWoIDWWDKiPo="
+    },
+    "armada-kernel-config": {
+      "source": "armadaos-freedom",
+      "rev": "c673d39e7e160746c838751d75f3312eaa03f61d",
+      "paths": [
+        "/packages/kernel/config/"
+      ],
+      "hash": "sha256-UdKWHZa2hVcLzdhoS27/qi+aBMibDwKbcX7kgggtW9w="
+    },
+    "armada-hexagonrpc-patches": {
+      "source": "armadaos-freedom",
+      "rev": "c673d39e7e160746c838751d75f3312eaa03f61d",
+      "paths": [
+        "/packages/hexagonrpc/patches/"
+      ],
+      "hash": "sha256-KuDB/6xjlPVBD3Mruh7+Xo1nlRiXHkTRq4ADZliWT1A="
+    },
+    "armada-libssc-patches": {
+      "source": "armadaos-freedom",
+      "rev": "c673d39e7e160746c838751d75f3312eaa03f61d",
+      "paths": [
+        "/packages/iio-sensor-proxy/libssc-patches/"
+      ],
+      "hash": "sha256-athGldCar9qezJ1S14QQXYBHdFbpi2Hn3StcVChoWpk="
+    },
+    "armada-mesa-patches": {
+      "source": "armadaos-freedom",
+      "rev": "c673d39e7e160746c838751d75f3312eaa03f61d",
+      "paths": [
+        "/packages/mesa/patches/"
+      ],
+      "hash": "sha256-Jew6WD9316Kb5Bx7wwBv4UvR4sGiF4EFP7CZLpXXWnQ="
+    },
+    "armada-networkmanager-patches": {
+      "source": "armadaos-freedom",
+      "rev": "c673d39e7e160746c838751d75f3312eaa03f61d",
+      "paths": [
+        "/packages/networkmanager/patches/"
+      ],
+      "hash": "sha256-jxpXCvwjSMwORwmsGhnh+C8reIGFucHRi+kgjZ/yxnQ="
+    },
+    "armada-wpa-supplicant-patches": {
+      "source": "armadaos-freedom",
+      "rev": "c673d39e7e160746c838751d75f3312eaa03f61d",
+      "paths": [
+        "/packages/wpa_supplicant/patches/"
+      ],
+      "hash": "sha256-nXV//eYxpUvOG8T3JQhzySBlq0AsqCc6QbXxmGW8tI0="
+    },
+    "tb322fc-sensors-src": {
+      "source": "armadaos-freedom",
+      "rev": "c673d39e7e160746c838751d75f3312eaa03f61d",
+      "paths": [
+        "/system_files/usr/lib/systemd/system/tb322fc-hexagonrpcd.service",
+        "/system_files/usr/lib/udev/rules.d/81-armada-tb322fc-sensors.rules",
+        "/system_files/usr/lib/systemd/system-generators/tb710fu-sensors-generator",
+        "/system_files/usr/lib/systemd/system-sleep/45-tb710fu-sensors"
+      ],
+      "hash": "sha256-oI5Cb50fGJBXXpOvfHyKNXhsVKMXZ9c0gVJsW+b3VmM="
+    },
+    "tb322fc-firmware-src": {
+      "source": "armadaos-freedom",
+      "rev": "c673d39e7e160746c838751d75f3312eaa03f61d",
+      "paths": [
+        "/system_files/usr/lib/firmware/ath12k/WCN7860/hw2.0/",
+        "/system_files/usr/lib/firmware/qca/brhbtfw20.tlv",
+        "/system_files/usr/lib/firmware/qca/brhperifw20.tlv",
+        "/system_files/usr/lib/firmware/qca/brhperinv20.bin",
+        "/system_files/usr/lib/firmware/qca/tmel_peach_20.elf",
+        "/system_files/usr/lib/firmware/qca/lenovo/tb322fc/brhbtnv20.bin",
+        "/system_files/usr/lib/firmware/qcom/gen80000_gmu.bin",
+        "/system_files/usr/lib/firmware/qcom/gen80000_sqe.fw",
+        "/system_files/usr/lib/firmware/qcom/sm8750/",
+        "/system_files/usr/lib/firmware/awinic/y700-gen4-haptic.bin",
+        "/system_files/usr/lib/firmware/awinic/y700-gen4-speakers.bin",
+        "/system_files/usr/lib/firmware/novatek_ts_csot_3k_fw.bin",
+        "/system_files/usr/libexec/armada/tb322fc-cdsp-prepare",
+        "/system_files/usr/libexec/armada/tb322fc-soccp-prepare",
+        "/system_files/usr/libexec/tb710fu/tb710fu-sensors-prepare",
+        "/system_files/usr/lib/systemd/system/tb322fc-cdsp-prepare.service",
+        "/system_files/usr/lib/systemd/system/tb322fc-soccp-prepare.service",
+        "/system_files/usr/lib/systemd/system/tb322fc-sensors-prepare.service"
+      ],
+      "hash": "sha256-sS5xcoUe37z0jq54fVSXz5tcOAVhNOO3BAnr0yY+VwM="
+    }
   }
 }

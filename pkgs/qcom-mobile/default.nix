@@ -50,35 +50,29 @@ let
     hash = sources.libcamera.hash;
   };
 
-  patchFilesIn =
-    dir: exclude:
-    let
-      entries = builtins.readDir dir;
-      names = builtins.sort builtins.lessThan (
-        builtins.filter (
-          name:
-          entries.${name} == "regular"
-          && lib.hasSuffix ".patch" name
-          && !(builtins.elem name exclude)
-        ) (builtins.attrNames entries)
-      );
-    in
-    map (name: "${dir}/${name}") names;
-
-  # Apply upstream Armada patches onto nixpkgs-tracked packages, automatically
-  # skipping verbatim backports already merged in the newer nixpkgs upstream release
+  # Apply upstream Armada patches onto nixpkgs-tracked packages in a pure shell loop
+  # (avoids `builtins.readDir` IFD on fetched slice derivations during eval). Automatically
+  # skips verbatim backports already merged in the newer nixpkgs upstream release
   # (detected via clean reverse dry-run) while still failing fast on real conflicts.
   applyArmadaPatchesScript =
     dir: exclude:
-    let
-      files = patchFilesIn dir exclude;
-    in
     ''
-      for p in ${lib.escapeShellArgs files}; do
+      LC_ALL=C
+      for p in "${dir}"/*.patch; do
+        [ -f "$p" ] || continue
+        name="$(basename "$p")"
+        ${lib.optionalString (exclude != [ ]) ''
+        case "$name" in
+          ${lib.concatStringsSep "|" (map lib.escapeShellArg exclude)})
+            echo "Skipping excluded Armada patch: $name"
+            continue
+            ;;
+        esac
+        ''}
         if patch -p1 --batch --dry-run -R -f -s < "$p" >/dev/null 2>&1; then
-          echo "Skipping already-upstreamed Armada patch: $(basename "$p")"
+          echo "Skipping already-upstreamed Armada patch: $name"
         else
-          echo "Applying Armada patch: $(basename "$p")"
+          echo "Applying Armada patch: $name"
           patch -p1 --batch --forward --no-backup-if-mismatch -s < "$p"
         fi
       done
@@ -146,7 +140,7 @@ let
     pname = "hexagonrpc-qcom-mobile";
     version = sources.hexagonrpc.version;
     src = hexagonrpcSrc;
-    patches = (old.patches or [ ]) ++ patchFilesIn hexagonrpcPatchesDir [ ];
+    postPatch = (old.postPatch or "") + "\n" + applyArmadaPatchesScript hexagonrpcPatchesDir [ ];
     postInstall = (old.postInstall or "") + ''
       # Replace upstream ADSP/SDSP units (boards provide their own sensor units),
       # but ship the generic CDSP FastRPC daemon unit.
@@ -162,7 +156,7 @@ let
     pname = "libssc-qcom-mobile";
     version = sources.libssc.version;
     src = libsscSrc;
-    patches = (old.patches or [ ]) ++ patchFilesIn libsscPatchesDir [ ];
+    postPatch = (old.postPatch or "") + "\n" + applyArmadaPatchesScript libsscPatchesDir [ ];
   });
 
   iio-sensor-proxy-qcom-mobile =

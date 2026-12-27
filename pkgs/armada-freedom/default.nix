@@ -6,70 +6,36 @@
 let
   sources = builtins.fromJSON (builtins.readFile ./sources.json);
 
-  armadaosFreedomSrc = pkgs.fetchFromGitHub {
-    inherit (sources.armadaos-freedom) owner repo rev hash;
-  };
-
-  armadaSrc = pkgs.fetchFromGitHub {
-    inherit (sources.armada) owner repo rev hash;
-  };
+  # Fixed-output sparse slice fetcher: avoids IFD (`builtins.path` on a full 480+ MB
+  # monorepo download) so NixOS hosts download 0 bytes from GitHub on cache hits, while
+  # keeping every slice independently content-addressed in sources.json.
+  fetchSlice =
+    name:
+    let
+      slice = sources.slices.${name};
+      repoInfo = sources.${slice.source};
+    in
+    pkgs.fetchgit {
+      inherit name;
+      url = "https://github.com/${repoInfo.owner}/${repoInfo.repo}.git";
+      rev = slice.rev;
+      sparseCheckout = slice.paths;
+      nonConeMode = true;
+      fetchSubmodules = false;
+      hash = slice.hash;
+    };
 
   umtpSrc = pkgs.fetchFromGitHub {
     inherit (sources.umtp-responder) owner repo rev hash;
   };
 
-  # Content-addressed subpath slicer: isolates a single subdirectory or file from a
-  # fetched upstream monorepo so unrelated commits never invalidate downstream hashes.
-  slicePath =
-    root: name: rel:
-    builtins.path {
-      inherit name;
-      path = "${root}/${rel}";
-    };
+  freedomSubPath = name: rel: "${fetchSlice name}/${rel}";
+  freedomSlice = name: _paths: fetchSlice name;
+  armadaSlice = name: _paths: fetchSlice name;
 
-  # Content-addressed multi-path slicer: keeps only the listed relative files and
-  # directories (plus required parent directories) from a fetched store path.
-  sliceTree =
-    root: name: relPaths:
-    let
-      rootStr = toString root;
-      prefix = "${rootStr}/";
-    in
-    builtins.path {
-      inherit name;
-      path = root;
-      filter =
-        path: type:
-        let
-          rel = lib.removePrefix prefix (toString path);
-        in
-        if type == "directory" then
-          builtins.any (
-            keep: keep == rel || lib.hasPrefix "${rel}/" keep || lib.hasPrefix "${keep}/" rel
-          ) relPaths
-        else
-          builtins.any (keep: keep == rel || lib.hasPrefix "${keep}/" rel) relPaths;
-    };
-
-  freedomSubPath = slicePath armadaosFreedomSrc;
-  freedomSlice = sliceTree armadaosFreedomSrc;
-  armadaSlice = sliceTree armadaSrc;
-
-  # Derive a stable short version tag from a sliced store path's own content hash
-  # (never from the monorepo's global commit hash or date).
+  # Derive a stable short version tag from a sliced fixed-output store path's own hash
+  # (never from the monorepo's global commit hash or date). Does not trigger realization.
   sliceRev = path: builtins.substring 0 8 (baseNameOf (toString path));
-
-  patchFilesIn =
-    dir:
-    let
-      entries = builtins.readDir dir;
-      names = builtins.sort builtins.lessThan (
-        builtins.filter (
-          name: entries.${name} == "regular" && lib.hasSuffix ".patch" name
-        ) (builtins.attrNames entries)
-      );
-    in
-    map (name: "${dir}/${name}") names;
 
   umtpPatchesDir = freedomSubPath "armada-umtp-responder-patches" "packages/umtp-responder/patches";
 
@@ -78,7 +44,13 @@ let
     version = sources.umtp-responder.version;
     src = umtpSrc;
 
-    patches = patchFilesIn umtpPatchesDir;
+    postPatch = ''
+      for p in "${umtpPatchesDir}"/*.patch; do
+        [ -e "$p" ] || continue
+        echo "Applying uMTP-Responder patch: $(basename "$p")"
+        patch -p1 --batch --forward --no-backup-if-mismatch -s < "$p"
+      done
+    '';
 
     nativeBuildInputs = [ pkgs.pkg-config ];
     buildInputs = [ pkgs.systemd ];
@@ -345,7 +317,6 @@ let
 in
 {
   inherit
-    armadaosFreedomSrc
     freedomSubPath
     freedomSlice
     sliceRev

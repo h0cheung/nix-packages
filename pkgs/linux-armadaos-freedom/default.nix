@@ -27,10 +27,9 @@ let
     "${irisVaapiSrc}/packaging/kernel/0009-7.3.4-preserve-timestamps-on-error-buffers.patch"
   ];
 
-  # Match armadaos-freedom packages/kernel/scripts/build-kernel.sh board detection for 7.4.
-  enabledBoards74 = lib.filter (
-    b: builtins.pathExists "${kernelPatchesDir}/7.4/${b}/series"
-  ) [ "tb322fc" "tb323fu" "tb710fu" ];
+  # Read enabled boards from sources.json (maintained by scripts/compute-slice-hashes.py)
+  # to avoid `builtins.pathExists` IFD against armada-kernel-patches during eval.
+  enabledBoards74 = kernelInfo.enabledBoards74 or [ "tb322fc" ];
 
   boardConfigFiles =
     (if isKernel74 then
