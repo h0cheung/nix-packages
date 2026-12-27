@@ -2,9 +2,9 @@
   "armadaos-freedom": {
     "owner": "ArmadaOS-Freedom",
     "repo": "armadaos-freedom",
-    "rev": "cd73e212991ffacd16b65f31fce189ebe2aa64a6",
-    "date": "2026-12-26",
-    "hash": "sha256-L1ywuKF0HRifFe4ggupy8mPhmMh7BhZRf5Sa/BMcj/o="
+    "rev": "a4d23e33f80bc3e63c8a4654ef8c084bfccd3f54",
+    "date": "2026-12-27",
+    "hash": "sha256-nf+B4ITGtgtqZw3AKTNo9SS3wuf1C2QKB6gRBT9NMnY="
   },
   "armada": {
     "owner": "armada-os",
@@ -21,8 +21,8 @@
     "hash": "sha256-ccpS7ZrZ7GsajnBlurXlDUNYFJY879GjPI/jssjmcqw="
   },
   "kernel": {
-    "version": "7.2.6",
-    "url": "mirror://kernel/linux/kernel/v7.x/linux-7.2.6.tar.xz",
-    "hash": "sha256-A5rvhPKwmUrto/T8/D0C7J16m7uQIOomTEP0Rshg9gY="
+    "version": "7.4",
+    "url": "mirror://kernel/linux/kernel/v7.x/linux-7.4.tar.xz",
+    "hash": "sha256-WeSkSScQEgwru7QwiiMBN9QOXDrd/aZW70QxU/AsXbY="
   }
 }
