@@ -18,23 +18,67 @@ let
     inherit (sources.umtp-responder) owner repo rev hash;
   };
 
-  freedomDate = sources.armadaos-freedom.date;
-  freedomShortRev = builtins.substring 0 8 sources.armadaos-freedom.rev;
-  freedomVersion = "0-unstable-${freedomDate}-${freedomShortRev}";
+  # Content-addressed subpath slicer: isolates a single subdirectory or file from a
+  # fetched upstream monorepo so unrelated commits never invalidate downstream hashes.
+  slicePath =
+    root: name: rel:
+    builtins.path {
+      inherit name;
+      path = "${root}/${rel}";
+    };
+
+  # Content-addressed multi-path slicer: keeps only the listed relative files and
+  # directories (plus required parent directories) from a fetched store path.
+  sliceTree =
+    root: name: relPaths:
+    let
+      rootStr = toString root;
+      prefix = "${rootStr}/";
+    in
+    builtins.path {
+      inherit name;
+      path = root;
+      filter =
+        path: type:
+        let
+          rel = lib.removePrefix prefix (toString path);
+        in
+        if type == "directory" then
+          builtins.any (
+            keep: keep == rel || lib.hasPrefix "${rel}/" keep || lib.hasPrefix "${keep}/" rel
+          ) relPaths
+        else
+          builtins.any (keep: keep == rel || lib.hasPrefix "${keep}/" rel) relPaths;
+    };
+
+  freedomSubPath = slicePath armadaosFreedomSrc;
+  freedomSlice = sliceTree armadaosFreedomSrc;
+  armadaSlice = sliceTree armadaSrc;
+
+  # Derive a stable short version tag from a sliced store path's own content hash
+  # (never from the monorepo's global commit hash or date).
+  sliceRev = path: builtins.substring 0 8 (baseNameOf (toString path));
+
+  patchFilesIn =
+    dir:
+    let
+      entries = builtins.readDir dir;
+      names = builtins.sort builtins.lessThan (
+        builtins.filter (
+          name: entries.${name} == "regular" && lib.hasSuffix ".patch" name
+        ) (builtins.attrNames entries)
+      );
+    in
+    map (name: "${dir}/${name}") names;
+
+  umtpPatchesDir = freedomSubPath "armada-umtp-responder-patches" "packages/umtp-responder/patches";
 
   umtp-responder-armada-freedom = pkgs.stdenv.mkDerivation {
     pname = "umtp-responder-armada-freedom";
     version = sources.umtp-responder.version;
     src = umtpSrc;
 
-    patches = [
-      "${armadaosFreedomSrc}/packages/umtp-responder/patches/0001-portability-use-default-linux-mqueue-depth.patch"
-      "${armadaosFreedomSrc}/packages/umtp-responder/patches/0002-storage-use-configured-gid.patch"
-      "${armadaosFreedomSrc}/packages/umtp-responder/patches/0003-path-harden-object-path-containment.patch"
-      "${armadaosFreedomSrc}/packages/umtp-responder/patches/0004-unicode-support-full-utf8-utf16-conversion.patch"
-      "${armadaosFreedomSrc}/packages/umtp-responder/patches/0005-inotify-synchronize-session-database-lifetime.patch"
-      "${armadaosFreedomSrc}/packages/umtp-responder/patches/0006-usb-fix-superspeed-endpoint-descriptors.patch"
-    ];
+    patches = patchFilesIn umtpPatchesDir;
 
     nativeBuildInputs = [ pkgs.pkg-config ];
     buildInputs = [ pkgs.systemd ];
@@ -65,10 +109,14 @@ let
     };
   };
 
+  usbPolicySrc = freedomSlice "freedom-usb-policy-src" [
+    "system_files/usr/lib/udev/rules.d/60-armada-usb-autosuspend.rules"
+  ];
+
   freedom-usb-policy-armada-freedom = pkgs.stdenv.mkDerivation {
     pname = "freedom-usb-policy-armada-freedom";
-    version = freedomVersion;
-    src = armadaosFreedomSrc;
+    version = "0-unstable-${sliceRev usbPolicySrc}";
+    src = usbPolicySrc;
 
     dontConfigure = true;
     dontBuild = true;
@@ -88,10 +136,16 @@ let
     };
   };
 
+  mtpSrc = freedomSlice "freedom-mtp-src" [
+    "system_files/usr/libexec/armada/mtp-gadget"
+    "system_files/usr/lib/armada/storage-lib"
+    "system_files/usr/lib/systemd/system/armada-mtp.service"
+  ];
+
   freedom-mtp-armada-freedom = pkgs.stdenv.mkDerivation {
     pname = "freedom-mtp-armada-freedom";
-    version = freedomVersion;
-    src = armadaosFreedomSrc;
+    version = "0-unstable-${sliceRev mtpSrc}";
+    src = mtpSrc;
 
     nativeBuildInputs = [ pkgs.makeWrapper ];
 
@@ -132,10 +186,20 @@ let
     };
   };
 
+  diagnosticsSrc = freedomSlice "freedom-diagnostics-src" [
+    "system_files/usr/bin/armada-sleep-debug"
+    "system_files/usr/lib/armada/armada_sleep_debug.py"
+    "system_files/usr/lib/systemd/system-sleep/40-armada-wake-ledger"
+    "system_files/usr/libexec/armada/save-devcoredump"
+    "system_files/usr/lib/udev/rules.d/70-armada-devcoredump.rules"
+    "system_files/usr/lib/systemd/system/armada-save-devcoredump@.service"
+    "system_files/usr/lib/tmpfiles.d/armada-devcoredump.conf"
+  ];
+
   freedom-diagnostics-armada-freedom = pkgs.stdenv.mkDerivation {
     pname = "freedom-diagnostics-armada-freedom";
-    version = freedomVersion;
-    src = armadaosFreedomSrc;
+    version = "0-unstable-${sliceRev diagnosticsSrc}";
+    src = diagnosticsSrc;
 
     dontConfigure = true;
     dontBuild = true;
@@ -185,10 +249,29 @@ let
 
   armadaPowerdPython = pkgs.python3.withPackages (ps: [ ps.pygobject3 ]);
 
+  powerdFreedomSrc = freedomSlice "armada-powerd-freedom-src" [
+    "system_files/usr/libexec/armada/device-env"
+    "system_files/usr/libexec/armada/tb322fc-soccp-suspend"
+    "system_files/usr/lib/armada/armada_perf.py"
+    "system_files/usr/share/armada/power-profiles.conf"
+    "system_files/usr/lib/armada/devices"
+    "system_files/usr/lib/systemd/system/armada-powerd.service"
+  ];
+
+  powerdArmadaSrc = armadaSlice "armada-powerd-upstream-src" [
+    "system_files/usr/libexec/armada/armada-powerd"
+    "system_files/usr/lib/armada/armada_fan.py"
+    "system_files/usr/lib/armada/devices"
+    "system_files/usr/share/dbus-1/system-services/org.armada.Power.service"
+    "system_files/usr/share/dbus-1/system-services/org.freedesktop.UPower.PowerProfiles.service"
+    "system_files/usr/share/dbus-1/system.d/org.armada.Power.conf"
+    "system_files/usr/share/dbus-1/system.d/org.freedesktop.UPower.PowerProfiles.conf"
+  ];
+
   armada-powerd-armada-freedom = pkgs.stdenv.mkDerivation {
     pname = "armada-powerd-armada-freedom";
-    version = freedomVersion;
-    src = armadaosFreedomSrc;
+    version = "0-unstable-${sliceRev powerdFreedomSrc}";
+    src = powerdFreedomSrc;
 
     nativeBuildInputs = [
       pkgs.wrapGAppsNoGuiHook
@@ -206,7 +289,7 @@ let
     installPhase = ''
       runHook preInstall
 
-      install -Dm755 "${armadaSrc}/system_files/usr/libexec/armada/armada-powerd" \
+      install -Dm755 "${powerdArmadaSrc}/system_files/usr/libexec/armada/armada-powerd" \
         "$out/libexec/armada/armada-powerd"
       install -Dm755 system_files/usr/libexec/armada/device-env \
         "$out/libexec/armada/device-env"
@@ -214,24 +297,24 @@ let
         "$out/libexec/armada/tb322fc-soccp-suspend"
       install -Dm644 system_files/usr/lib/armada/armada_perf.py \
         "$out/lib/armada/armada_perf.py"
-      install -Dm644 "${armadaSrc}/system_files/usr/lib/armada/armada_fan.py" \
+      install -Dm644 "${powerdArmadaSrc}/system_files/usr/lib/armada/armada_fan.py" \
         "$out/lib/armada/armada_fan.py"
       install -Dm644 system_files/usr/share/armada/power-profiles.conf \
         "$out/share/armada/power-profiles.conf"
 
       mkdir -p "$out/lib/armada/devices"
-      cp --no-preserve=mode "${armadaSrc}/system_files/usr/lib/armada/devices/"*.conf "$out/lib/armada/devices/"
+      cp --no-preserve=mode "${powerdArmadaSrc}/system_files/usr/lib/armada/devices/"*.conf "$out/lib/armada/devices/"
       cp --no-preserve=mode system_files/usr/lib/armada/devices/*.conf "$out/lib/armada/devices/"
 
       install -Dm644 system_files/usr/lib/systemd/system/armada-powerd.service \
         "$out/lib/systemd/system/armada-powerd.service"
 
       for f in org.armada.Power.service org.freedesktop.UPower.PowerProfiles.service; do
-        install -Dm644 "${armadaSrc}/system_files/usr/share/dbus-1/system-services/$f" \
+        install -Dm644 "${powerdArmadaSrc}/system_files/usr/share/dbus-1/system-services/$f" \
           "$out/share/dbus-1/system-services/$f"
       done
       for f in org.armada.Power.conf org.freedesktop.UPower.PowerProfiles.conf; do
-        install -Dm644 "${armadaSrc}/system_files/usr/share/dbus-1/system.d/$f" \
+        install -Dm644 "${powerdArmadaSrc}/system_files/usr/share/dbus-1/system.d/$f" \
           "$out/share/dbus-1/system.d/$f"
       done
 
@@ -263,6 +346,9 @@ in
 {
   inherit
     armadaosFreedomSrc
+    freedomSubPath
+    freedomSlice
+    sliceRev
     umtp-responder-armada-freedom
     freedom-usb-policy-armada-freedom
     freedom-mtp-armada-freedom

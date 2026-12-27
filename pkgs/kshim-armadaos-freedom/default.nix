@@ -2,15 +2,22 @@
 {
   lib,
   pkgs,
-  armadaosFreedomSrc,
+  freedomSlice,
+  sliceRev,
   defconfig ? "tb322fc_android_defconfig",
   diskBootPubKey ? ./disk-boot-pub.pem,
 }:
 
 let
   sources = builtins.fromJSON (builtins.readFile ./sources.json);
-  armadaSources = builtins.fromJSON (builtins.readFile ../armada-freedom/sources.json);
-  kshimVersion = "0-unstable-${armadaSources.armadaos-freedom.date}-multigen";
+
+  kshimSrc = freedomSlice "kshim-armadaos-freedom-src" [
+    "devices/lenovo-tb323fu/boot/kshim-success-source"
+    "packages/kshim-tools/vendor/packer"
+    "packages/kshim-tools/vendor/repack_boot_v4.py"
+    "packages/kshim-tools/vendor/avbtool.py"
+  ];
+  kshimVersion = "0-unstable-${sliceRev kshimSrc}-multigen";
 
   crdkArchive = pkgs.fetchurl {
     inherit (sources.CrDK) url hash;
@@ -43,7 +50,7 @@ let
     pkgs.stdenv.mkDerivation {
     pname = "kshim-armadaos-freedom";
     version = kshimVersion;
-    src = armadaosFreedomSrc;
+    src = kshimSrc;
 
     nativeBuildInputs = [
       pkgs.cmake
