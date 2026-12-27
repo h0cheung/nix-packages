@@ -239,7 +239,7 @@ fi
 TMP_OUT="$(mktemp "${SOURCES_FILE}.XXXXXX")"
 trap 'rm -rf "$TMP_DIR" "$TMP_OUT"' EXIT
 
-python3 - "$TMP_OUT" \
+python3 - "$SOURCES_FILE" "$TMP_OUT" \
   "$FREEDOM_OWNER" "$FREEDOM_REPO" "$FREEDOM_REF" \
   "$FREEDOM_REV" "$FREEDOM_DATE" "$FREEDOM_HASH" \
   "$ARMADA_REV" "$ARMADA_DATE" "$ARMADA_HASH" \
@@ -248,13 +248,15 @@ python3 - "$TMP_OUT" \
 import json, sys
 
 (
-    out_path,
+    src_path, out_path,
     f_owner, f_repo, f_ref,
     f_rev, f_date, f_hash,
     a_rev, a_date, a_hash,
     u_ver, u_rev, u_hash,
     k_ver, k_url, k_hash,
-) = sys.argv[1:17]
+) = sys.argv[1:18]
+
+prev = json.load(open(src_path, encoding="utf-8")) if src_path else {}
 
 freedom_entry = {
     "owner": f_owner,
@@ -267,6 +269,14 @@ freedom_entry.update({
     "date": f_date,
     "hash": f_hash,
 })
+
+kernel_entry = {
+    "version": k_ver,
+    "url": k_url,
+    "hash": k_hash,
+}
+if "enabledBoards74" in prev.get("kernel", {}):
+    kernel_entry["enabledBoards74"] = prev["kernel"]["enabledBoards74"]
 
 data = {
     "armadaos-freedom": freedom_entry,
@@ -284,12 +294,10 @@ data = {
         "rev": u_rev,
         "hash": u_hash,
     },
-    "kernel": {
-        "version": k_ver,
-        "url": k_url,
-        "hash": k_hash,
-    },
+    "kernel": kernel_entry,
 }
+if "slices" in prev:
+    data["slices"] = prev["slices"]
 
 with open(out_path, "w", encoding="utf-8") as f:
     json.dump(data, f, indent=2)
@@ -297,4 +305,11 @@ with open(out_path, "w", encoding="utf-8") as f:
 PY
 
 mv "$TMP_OUT" "$SOURCES_FILE"
+
+SLICE_ARGS=(--rev-freedom "$FREEDOM_REV" --rev-armada "$ARMADA_REV" --write)
+if [[ "${1:-}" == "--force" ]]; then
+  SLICE_ARGS+=(--force)
+fi
+python3 "$SCRIPT_DIR/compute-slice-hashes.py" "$SOURCES_FILE" "${SLICE_ARGS[@]}"
+
 echo "[armada-freedom-update] Wrote ${SOURCES_FILE} (freedom=${FREEDOM_REV:0:10}, armada=${ARMADA_REV:0:10}, umtp=${UMTP_VER}, kernel=${KERNEL_VER})"
