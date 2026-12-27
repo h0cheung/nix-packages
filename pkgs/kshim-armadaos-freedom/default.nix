@@ -97,7 +97,8 @@ let
         "${./flexible-backup-partition-size.patch}" \
         "${./crdk-pinned-archive.patch}" \
         "${./libfdt-stdlib-include.patch}" \
-        "${./0005-multigen-disk-boot.patch}"; do
+        "${./0005-multigen-disk-boot.patch}" \
+        "${./0006-fast-disk-boot.patch}"; do
         echo "Applying kShimC patch: $(basename "$p")"
         patch --batch --fuzz=0 -p1 -d "$workdir/kshim" -i "$p"
       done
