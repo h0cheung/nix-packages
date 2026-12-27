@@ -2,9 +2,9 @@
   "armadaos-freedom": {
     "owner": "ArmadaOS-Freedom",
     "repo": "armadaos-freedom",
-    "rev": "a4d23e33f80bc3e63c8a4654ef8c084bfccd3f54",
+    "rev": "c673d39e7e160746c838751d75f3312eaa03f61d",
     "date": "2026-12-27",
-    "hash": "sha256-nf+B4ITGtgtqZw3AKTNo9SS3wuf1C2QKB6gRBT9NMnY="
+    "hash": "sha256-h8X1ikURhx9C2LWY8j4ceXV41p7iJG6j9lm6YatTads="
   },
   "armada": {
     "owner": "armada-os",
