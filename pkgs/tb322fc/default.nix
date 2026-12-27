@@ -2,12 +2,10 @@
   pkgs,
   lib,
   tb322fcLinuxSrc,
-  freedomSubPath,
   freedomSlice,
   libssc-qcom-mobile,
   thermald-qcom-mobile,
   hexagonrpc-qcom-mobile,
-  iio-sensor-proxy-qcom-mobile,
   plymouth-qcom-mobile,
 }:
 
@@ -15,7 +13,12 @@ let
   sources = builtins.fromJSON (builtins.readFile ../qcom-mobile/sources.json);
   tb322fcVersion = "0-unstable-${sources.tb322fc-linux.date}";
 
-  hexagonrpcdService = freedomSubPath "tb322fc-hexagonrpcd.service" "system_files/usr/lib/systemd/system/tb322fc-hexagonrpcd.service";
+  tb322fcSensorsSrc = freedomSlice "tb322fc-sensors-src" [
+    "system_files/usr/lib/systemd/system/tb322fc-hexagonrpcd.service"
+    "system_files/usr/lib/udev/rules.d/81-armada-tb322fc-sensors.rules"
+    "system_files/usr/lib/systemd/system-generators/tb710fu-sensors-generator"
+    "system_files/usr/lib/systemd/system-sleep/45-tb710fu-sensors"
+  ];
 
   tb322fcFirmwareSrc = freedomSlice "tb322fc-firmware-src" [
     "system_files/usr/lib/firmware/ath12k/WCN7860/hw2.0"
@@ -109,15 +112,15 @@ let
       install -Dm644 90-tb322fc-no-controller-imu.rules \
         "$out/lib/udev/rules.d/90-tb322fc-no-controller-imu.rules"
 
-      # Accelerometer mount matrix and iio-sensor-proxy ordering drop-in
-      install -Dm644 ../../rootfs/sensors/61-sensor-matrix.rules \
-        "$out/lib/udev/rules.d/61-sensor-matrix.rules"
-      install -Dm644 ../../rootfs/sensors/iio-sensor-proxy.conf \
-        "$out/lib/systemd/system/iio-sensor-proxy.service.d/tb322fc.conf"
-
-      # Sandboxed ADSP sensor FastRPC service synced from ArmadaOS-Freedom
-      # (triggers tb322fc-sensors-prepare.service to extract stock sensor files read-only)
-      install -Dm644 "${hexagonrpcdService}" \
+      # Board-scoped SSC sensor rules, generator, sleep hook, and sandboxed ADSP
+      # FastRPC service synced from ArmadaOS-Freedom.
+      install -Dm644 "${tb322fcSensorsSrc}/system_files/usr/lib/udev/rules.d/81-armada-tb322fc-sensors.rules" \
+        "$out/lib/udev/rules.d/81-armada-tb322fc-sensors.rules"
+      install -Dm755 "${tb322fcSensorsSrc}/system_files/usr/lib/systemd/system-generators/tb710fu-sensors-generator" \
+        "$out/lib/systemd/system-generators/tb710fu-sensors-generator"
+      install -Dm755 "${tb322fcSensorsSrc}/system_files/usr/lib/systemd/system-sleep/45-tb710fu-sensors" \
+        "$out/lib/systemd/system-sleep/45-tb710fu-sensors"
+      install -Dm644 "${tb322fcSensorsSrc}/system_files/usr/lib/systemd/system/tb322fc-hexagonrpcd.service" \
         "$out/lib/systemd/system/tb322fc-hexagonrpcd.service"
 
       substituteInPlace \
@@ -125,9 +128,14 @@ let
         "$out/lib/systemd/system/tb322fc-gyro-bridge.service" \
         --replace-fail "/usr/bin/" "$out/bin/"
 
-      substituteInPlace "$out/lib/systemd/system/iio-sensor-proxy.service.d/tb322fc.conf" \
-        --replace-fail "hexagonrpcd-sensors.service" "tb322fc-hexagonrpcd.service" \
-        --replace-fail "/usr/libexec/iio-sensor-proxy" "${iio-sensor-proxy-qcom-mobile}/libexec/iio-sensor-proxy"
+      substituteInPlace "$out/lib/udev/rules.d/81-armada-tb322fc-sensors.rules" \
+        --replace-fail "/usr/bin/grep" "${pkgs.gnugrep}/bin/grep"
+
+      substituteInPlace "$out/lib/systemd/system-generators/tb710fu-sensors-generator" \
+        --replace-fail "#!/bin/sh" $'#!${pkgs.runtimeShell}\nexport PATH="${lib.makeBinPath [ pkgs.coreutils pkgs.gnugrep ]}:$PATH"'
+
+      substituteInPlace "$out/lib/systemd/system-sleep/45-tb710fu-sensors" \
+        --replace-fail "#!/bin/sh" $'#!${pkgs.runtimeShell}\nexport PATH="${lib.makeBinPath [ pkgs.coreutils pkgs.gnugrep pkgs.systemd ]}:$PATH"'
 
       substituteInPlace "$out/lib/systemd/system/tb322fc-hexagonrpcd.service" \
         --replace-fail "/usr/bin/systemctl" "${pkgs.systemd}/bin/systemctl" \

@@ -173,18 +173,17 @@ let
         pname = "iio-sensor-proxy-qcom-mobile";
         patches = (old.patches or [ ]) ++ [
           # Connect uevent handler before find_sensors() so late uinput accelerometers
-          # (e.g. tb322fc-gyro-bridge) are never missed during startup.
+          # are never missed during startup.
           "${tb322fcLinuxSrc}/obs/iio-sensor-proxy-y700/iio-sensor-proxy.patch"
         ];
         postInstall = (old.postInstall or "") + ''
-          # Strip generic fastrpc- udev auto-triggers so boards opt in explicitly
-          # after hexagonrpcd is serving the DSP, while keeping generic SSC proximity.
+          # Align with ArmadaOS-Freedom packages/iio-sensor-proxy/iio-sensor-proxy.spec:
+          # strip generic fastrpc- udev auto-triggers so SSC sensors are only used where
+          # a board rule explicitly declares IIO_SENSOR_PROXY_TYPE and runs hexagonrpcd.
           rules="$out/lib/udev/rules.d/80-iio-sensor-proxy.rules"
-          if [ -f "$rules" ]; then
-            sed -i '/^SUBSYSTEM=="misc", KERNEL=="fastrpc-/d' "$rules"
-          fi
-          install -Dm644 "${tb322fcLinuxSrc}/rootfs/sensors/81-iio-sensor-proxy-proximity.rules" \
-            "$out/lib/udev/rules.d/81-iio-sensor-proxy-proximity.rules"
+          test "$(grep -c '^SUBSYSTEM=="misc", KERNEL=="fastrpc-' "$rules")" -eq 2
+          sed -i '/^SUBSYSTEM=="misc", KERNEL=="fastrpc-/d' "$rules"
+          ! grep -q 'ssc-' "$rules"
         '';
       });
 
