@@ -3,13 +3,15 @@ set -euo pipefail
 
 # Sync flake.nix's `msime` input to the latest stable Linux GitHub release
 # (`linux-v*`, non-draft, non-prerelease) in metasequoiaime/msime and
-# verify/recompute pkgs/msime/pnpm-deps.hash via Nix's FOD builder.
+# verify/recompute pkgs/msime/cargo-git-hashes.json & pkgs/msime/pnpm-deps.hash
+# via Nix's FOD builder.
 # Requires only bash, curl, and nix.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 FLAKE_FILE="$REPO_DIR/flake.nix"
 HASH_FILE="$REPO_DIR/pkgs/msime/pnpm-deps.hash"
+CARGO_GIT_HASHES_FILE="$REPO_DIR/pkgs/msime/cargo-git-hashes.json"
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
@@ -62,6 +64,95 @@ if [[ "$NEW_TAG" != "$OLD_TAG" ]]; then
 else
   echo "[msime-update] msime already at latest stable Linux release: ${NEW_TAG}"
 fi
+
+echo "[msime-update] Syncing msime Cargo.lock git dependency outputHashes..."
+GIT_SOURCES="$(
+  nix eval --impure --raw --expr "
+    let
+      flake = builtins.getFlake \"path:${REPO_DIR}\";
+      lock = builtins.fromTOML (builtins.readFile \"\${flake.inputs.msime}/Cargo.lock\");
+      gitSources = builtins.filter (s: s != null && builtins.substring 0 4 s == \"git+\") (
+        map (p: p.source or null) (lock.package or [ ])
+      );
+      unique = builtins.attrNames (builtins.listToAttrs (map (s: { name = s; value = true; }) gitSources));
+    in
+    builtins.concatStringsSep \"\n\" unique
+  "
+)"
+
+EXISTING_JSON="{}"
+if [[ -f "$CARGO_GIT_HASHES_FILE" ]]; then
+  EXISTING_JSON="$(cat "$CARGO_GIT_HASHES_FILE")"
+fi
+EXISTING_FILE="$TMP_DIR/existing-cargo-git-hashes.json"
+printf '%s\n' "$EXISTING_JSON" > "$EXISTING_FILE"
+
+NEW_ENTRIES_FILE="$TMP_DIR/new-cargo-git-entries.tsv"
+: > "$NEW_ENTRIES_FILE"
+
+if [[ -n "$GIT_SOURCES" ]]; then
+  while IFS= read -r src; do
+    [[ -z "$src" ]] && continue
+    existing_hash="$(
+      nix eval --impure --raw --expr "
+        let m = builtins.fromJSON (builtins.readFile \"${EXISTING_FILE}\");
+        in m.\"${src}\" or \"\"
+      "
+    )"
+    if [[ "$existing_hash" =~ ^sha256-[A-Za-z0-9+/=]+$ ]]; then
+      printf '%s\t%s\n' "$src" "$existing_hash" >> "$NEW_ENTRIES_FILE"
+      continue
+    fi
+
+    no_prefix="${src#git+}"
+    rev="${no_prefix##*#}"
+    before_hash="${no_prefix%%#*}"
+    url="${before_hash%%\?*}"
+
+    echo "[msime-update] Computing fetchgit hash for ${url} @ ${rev}..."
+    FETCH_LOG="$TMP_DIR/fetchgit.log"
+    set +e
+    nix build --no-link --impure --expr "
+      let
+        flake = builtins.getFlake \"path:${REPO_DIR}\";
+        pkgs = flake.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem};
+      in
+      pkgs.fetchgit {
+        url = \"${url}\";
+        rev = \"${rev}\";
+        fetchSubmodules = true;
+        fetchLFS = true;
+        hash = \"sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\";
+      }
+    " 2>&1 | tee "$FETCH_LOG"
+    set -e
+
+    got_hash="$(grep -oE 'got:[[:space:]]+sha256-[A-Za-z0-9+/=]+' "$FETCH_LOG" | tail -n 1 | awk '{print $2}' || true)"
+    if [[ -z "$got_hash" ]]; then
+      echo "[msime-update] Failed to compute fetchgit hash for ${src}." >&2
+      exit 1
+    fi
+    printf '%s\t%s\n' "$src" "$got_hash" >> "$NEW_ENTRIES_FILE"
+  done <<< "$GIT_SOURCES"
+fi
+
+{
+  echo "{"
+  first=1
+  while IFS=$'\t' read -r src h; do
+    [[ -z "$src" ]] && continue
+    if [[ "$first" -eq 0 ]]; then
+      printf ',\n'
+    fi
+    printf '  "%s": "%s"' "$src" "$h"
+    first=0
+  done < "$NEW_ENTRIES_FILE"
+  if [[ "$first" -eq 0 ]]; then
+    printf '\n'
+  fi
+  echo "}"
+} > "$CARGO_GIT_HASHES_FILE"
+echo "[msime-update] Synced cargo-git-hashes.json ($(wc -l < "$NEW_ENTRIES_FILE") git source(s))."
 
 CURRENT_HASH=""
 if [[ -f "$HASH_FILE" ]]; then
