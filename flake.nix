@@ -124,6 +124,7 @@
               gemini-desktop = pkgs.callPackage ./pkgs/gemini-desktop {
                 src = gemini-desktop-src;
               };
+              enji = pkgs.callPackage ./pkgs/enji { };
               inherit (msimePkgs) msime msime-fcitx5 msime-ibus;
               pipewire-lhdc = pkgs.callPackage ./pkgs/pipewire-lhdc { };
             }

@@ -207,6 +207,7 @@ jobs:
           ./scripts/ci-build-and-push.sh "denial-plugin-manager-x86_64-linux" "denial-plugin-manager"
           ./scripts/ci-build-and-push.sh "denial-lid-wake-x86_64-linux" "denial-lid-wake"
           ./scripts/ci-build-and-push.sh "gemini-desktop-x86_64-linux" "gemini-desktop"
+          ./scripts/ci-build-and-push.sh "enji-x86_64-linux" "enji"
           ./scripts/ci-build-and-push.sh "pipewire-lhdc-x86_64-linux" "pipewire-lhdc"
 
   # Dedicated runner for Paseo Bun AOT on x86_64-linux (RAM & disk headroom for Expo + Bun AOT)
@@ -350,6 +351,7 @@ jobs:
           ./scripts/ci-build-and-push.sh "denial-lid-wake-aarch64-linux" "denial-lid-wake"
           ./scripts/ci-build-and-push.sh "denial-apps-aarch64-linux" "denial-apps"
           ./scripts/ci-build-and-push.sh "gemini-desktop-aarch64-linux" "gemini-desktop"
+          ./scripts/ci-build-and-push.sh "enji-aarch64-linux" "enji"
           ./scripts/ci-build-and-push.sh "pipewire-lhdc-aarch64-linux" "pipewire-lhdc"
           ./scripts/ci-build-and-push.sh "umtp-responder-armada-freedom-aarch64-linux" "umtp-responder-armada-freedom"
           ./scripts/ci-build-and-push.sh "freedom-usb-policy-armada-freedom-aarch64-linux" "freedom-usb-policy-armada-freedom"
