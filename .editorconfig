@@ -1,0 +1,31 @@
+# EditorConfig helps maintain consistent coding styles across editors and AI agents.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+[*.nix]
+# Follow Nixpkgs RFC 166 (nixfmt)
+indent_style = space
+indent_size = 2
+
+[*.{yml,yaml,json,sh,md}]
+indent_style = space
+indent_size = 2
+
+[*.{py,rs}]
+indent_style = space
+indent_size = 4
+
+[Makefile]
+indent_style = tab
+
+[*.patch]
+# Never reformat or strip whitespace inside unified diffs
+trim_trailing_whitespace = false
+insert_final_newline = false
