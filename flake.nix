@@ -133,13 +133,12 @@
                 tb322fcPkgs = import ./pkgs/tb322fc {
                   inherit pkgs;
                   lib = nixpkgs.lib;
-                  inherit (armadaFreedomPkgs) freedomSubPath freedomSlice;
+                  inherit (armadaFreedomPkgs) freedomSlice;
                   inherit (qcomMobilePkgs)
                     tb322fcLinuxSrc
                     libssc-qcom-mobile
                     thermald-qcom-mobile
                     hexagonrpc-qcom-mobile
-                    iio-sensor-proxy-qcom-mobile
                     plymouth-qcom-mobile
                     ;
                 };
