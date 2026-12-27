@@ -9,9 +9,9 @@
   "qualcomm-iris-vaapi": {
     "owner": "phxinyang",
     "repo": "qualcomm-iris-vaapi",
-    "version": "0.1.0-unstable-2026-12-26",
-    "rev": "7483601c7af1c81862a27e374b623af894cc2ed1",
-    "hash": "sha256-9Im6WIMDhGH+ejVGVOdJJi77WXFL8aYfXZCDswzjp94="
+    "version": "0.1.0-unstable-2026-12-21",
+    "rev": "a8ae8daf5f399008131539ebc0dbd2022c991cd0",
+    "hash": "sha256-xw7TStIgzjg3R+gPemD0alMye/Wf2Up7n/M+DlxgHyQ="
   },
   "fastrpc": {
     "owner": "quic",
