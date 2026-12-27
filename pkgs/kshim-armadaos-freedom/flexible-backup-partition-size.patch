@@ -1,0 +1,41 @@
+--- a/src/core/storage_config.c
++++ b/src/core/storage_config.c
+@@ -53,11 +53,15 @@
+         (dev->block_size != 512 && dev->block_size != 4096) || !dev->read || !board_id)
+         return KSHIM_STORAGE_ARG;
+     if (partition->first_lba > partition->last_lba ||
+-        partition->last_lba >= dev->block_count ||
+-        partition->last_lba - partition->first_lba != KSHIM_CONFIG_PARTITION_BYTES / dev->block_size - 1)
++        partition->last_lba >= dev->block_count)
+         return KSHIM_STORAGE_RANGE;
++    uint64_t part_blocks = partition->last_lba - partition->first_lba + 1;
++    uint64_t min_blocks = (2u * KSHIM_CONFIG_REGION_BYTES) / dev->block_size;
++    if (part_blocks < min_blocks || part_blocks > UINT64_MAX / dev->block_size)
++        return KSHIM_STORAGE_RANGE;
++    uint64_t partition_bytes = part_blocks * dev->block_size;
+     if (zero(partition->uuid, 16)) return KSHIM_STORAGE_FORMAT;
+-    uint64_t region_offset = KSHIM_CONFIG_PARTITION_BYTES - KSHIM_CONFIG_REGION_BYTES;
++    uint64_t region_offset = partition_bytes - KSHIM_CONFIG_REGION_BYTES;
+     uint64_t region_lba = partition->first_lba + region_offset / dev->block_size;
+     uint8_t *d = scratch;
+     int rc = kshim_block_read(dev, region_lba, KSHIM_CONFIG_SLOT_BYTES / dev->block_size, d);
+@@ -67,7 +71,7 @@
+         descriptor_version > 3 || get32(d + 12) != KSHIM_CONFIG_SLOT_BYTES)
+         return KSHIM_STORAGE_FORMAT;
+     if (kshim_crc32(d, 4092) != get32(d + 4092)) return KSHIM_STORAGE_CRC;
+-    if (get64(d + 16) != KSHIM_CONFIG_PARTITION_BYTES ||
++    if (get64(d + 16) != partition_bytes ||
+         get64(d + 24) < 65536 || get64(d + 24) > region_offset ||
+         get64(d + 32) != region_offset || get32(d + 40) != KSHIM_CONFIG_REGION_BYTES ||
+         get32(d + 44) != KSHIM_CONFIG_SLOT_BYTES || get32(d + 80) != 4096 ||
+--- a/src/drivers/storage_ufs_read_probe.c
++++ b/src/drivers/storage_ufs_read_probe.c
+@@ -97,7 +97,7 @@
+     if (span == UINT64_MAX) return KSHIM_STORAGE_OVERFLOW;
+     ++span;
+     if (span > UINT64_MAX / block_size) return KSHIM_STORAGE_OVERFLOW;
+-    if (span * block_size != ARMADA_PARTITION_BYTES) return KSHIM_STORAGE_FORMAT;
++    if (span * block_size < UINT64_C(131072)) return KSHIM_STORAGE_FORMAT;
+     return 0;
+ }
+ bool kshim_ufs_read_probe(struct kshim_ufs_host *host,
