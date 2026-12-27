@@ -9,6 +9,7 @@ let
   sources = builtins.fromJSON (builtins.readFile ../armada-freedom/sources.json);
   kernelInfo = sources.kernel;
   kernelVersion = kernelInfo.version;
+  isKernel74 = lib.hasPrefix "7.4" kernelVersion;
 
   kernelPatchesDir = freedomSubPath "armada-kernel-patches" "packages/kernel/patches";
   kernelDtsDir = freedomSubPath "armada-kernel-dts" "packages/kernel/dts";
@@ -18,13 +19,34 @@ let
     inherit (kernelInfo) url hash;
   };
 
-  # Qualified Iris VA-API patches for Linux 7.2.6 (0005 & 0007 rejected on HW; 0008+ target 7.3.4).
+  # Qualified Iris VA-API kernel baseline for Linux 7.4:
+  # - 0008 rebased onto Linux 7.4 (upstream 7.4 already includes SLICE_MODE/MAX_BYTES/MAX_MB)
+  # - 0009 applies verbatim on Linux 7.4
   irisVaapiPatches = [
-    "${irisVaapiSrc}/packaging/kernel/0001-media-iris-decode-order-output-and-64-capture-buffers.patch"
-    "${irisVaapiSrc}/packaging/kernel/0002-media-iris-deblocking-filter-controls.patch"
-    "${irisVaapiSrc}/packaging/kernel/0003-media-iris-encoder-request-sync-frame.patch"
-    "${irisVaapiSrc}/packaging/kernel/0004-media-iris-preserve-timestamps-on-error-buffers.patch"
+    ./0008-7.4-decode-order-and-deblocking.patch
+    "${irisVaapiSrc}/packaging/kernel/0009-7.3.4-preserve-timestamps-on-error-buffers.patch"
   ];
+
+  # Match armadaos-freedom packages/kernel/scripts/build-kernel.sh board detection for 7.4.
+  enabledBoards74 = lib.filter (
+    b: builtins.pathExists "${kernelPatchesDir}/7.4/${b}/series"
+  ) [ "tb322fc" "tb323fu" "tb710fu" ];
+
+  boardConfigFiles =
+    (if isKernel74 then
+      [ "${kernelConfigDir}/binder-7.4.config" ]
+      ++ map (b: "${kernelConfigDir}/${b}.config") enabledBoards74
+    else
+      [ "${kernelConfigDir}/binder.config" ]
+      ++ map (b: "${kernelConfigDir}/${b}.config") [
+        "tb322fc"
+        "tb323fu"
+        "tb710fu"
+      ]);
+
+  configFiles = [
+    "${kernelConfigDir}/armada-kernel.config.overrides"
+  ] ++ boardConfigFiles;
 
   # Pre-apply armadaos-freedom's series + Iris VA-API patches + board DTS into a single
   # shared source derivation so both GCC and LLVM ThinLTO builds reuse one patched tree.
@@ -41,24 +63,47 @@ let
       tar -xf "${upstreamSrc}" --strip-components=1 -C "$out"
       cd "$out"
 
-      SERIES_FILE="${kernelPatchesDir}/series"
       PATCHES_DIR="${kernelPatchesDir}"
       DTS_DIR="${kernelDtsDir}"
 
-      echo "==> Applying armadaos-freedom kernel patch series"
+      SERIES_FILES=()
+      BOARD_DTBS=()
+      all_boards=1
+      if [ "${if isKernel74 then "1" else "0"}" = "1" ]; then
+        SERIES_FILES+=("$PATCHES_DIR/7.4/common/series")
+        for board in tb322fc tb323fu tb710fu; do
+          if [ -s "$PATCHES_DIR/7.4/$board/series" ]; then
+            SERIES_FILES+=("$PATCHES_DIR/7.4/$board/series")
+            case "$board" in
+              tb322fc) BOARD_DTBS+=(sm8750-lenovo-elden.dts) ;;
+              tb323fu) BOARD_DTBS+=(kaanapali-lenovo-baldur.dts kaanapali-lenovo-baldur-display.dts) ;;
+              tb710fu) BOARD_DTBS+=(sm8650-lenovo-tb710fu.dts) ;;
+            esac
+          else
+            all_boards=0
+          fi
+        done
+      else
+        SERIES_FILES+=("$PATCHES_DIR/series")
+      fi
+
+      echo "==> Applying armadaos-freedom kernel patch series (${kernelVersion})"
       applied=0
-      while IFS= read -r line; do
-        line="''${line%%#*}"
-        line="$(echo "$line" | xargs)"
-        [ -z "$line" ] && continue
-        patch_path="$PATCHES_DIR/$line"
-        if [ ! -f "$patch_path" ]; then
-          echo "ERROR: missing patch listed in series: $line" >&2
-          exit 1
-        fi
-        patch -p1 --batch --forward -F0 --no-backup-if-mismatch -s < "$patch_path"
-        applied=$((applied + 1))
-      done < "$SERIES_FILE"
+      for series_file in "''${SERIES_FILES[@]}"; do
+        echo "  series: $series_file"
+        while IFS= read -r line; do
+          line="''${line%%#*}"
+          line="$(echo "$line" | xargs)"
+          [ -z "$line" ] && continue
+          patch_path="$PATCHES_DIR/$line"
+          if [ ! -f "$patch_path" ]; then
+            echo "ERROR: missing patch listed in series: $line" >&2
+            exit 1
+          fi
+          patch -p1 --batch --forward -F0 --no-backup-if-mismatch -s < "$patch_path"
+          applied=$((applied + 1))
+        done < "$series_file"
+      done
       echo "==> Applied $applied armadaos-freedom patches"
 
       echo "==> Applying Qualcomm Iris VA-API kernel patches"
@@ -72,8 +117,11 @@ let
       cp "$DTS_DIR"/*.dts "$DTS_DIR"/*.dtsi "$DTS_TARGET/"
 
       echo "==> Applying armadaos-freedom DTS edit patches"
-      for p in "$DTS_DIR"/*.patch; do
+      for p in "$DTS_DIR"/*.patch "$DTS_DIR/${kernelVersion}"/*.patch; do
         [ -e "$p" ] || continue
+        if [ "$(dirname "$p")" = "$DTS_DIR" ] && [ -f "$DTS_DIR/${kernelVersion}/$(basename "$p")" ]; then
+          continue
+        fi
         patch -p1 -F0 --no-backup-if-mismatch -s < "$p"
       done
 
@@ -82,7 +130,14 @@ let
         echo ""
         echo "# armada-kernel DTBs"
       } >> "$QCOM_MAKEFILE"
-      for dts in "$DTS_DIR"/*.dts; do
+
+      if [ "$all_boards" = "1" ]; then
+        DTS_LIST=("$DTS_DIR"/*.dts)
+      else
+        DTS_LIST=("''${BOARD_DTBS[@]/#/$DTS_DIR/}")
+      fi
+
+      for dts in "''${DTS_LIST[@]}"; do
         base="$(basename "$dts" .dts)"
         entry="dtb-\$(CONFIG_ARCH_QCOM) += ''${base}.dtb"
         if ! grep -qxF "$entry" "$QCOM_MAKEFILE"; then
@@ -90,18 +145,18 @@ let
         fi
       done
 
-      # Seed armada_defconfig with defconfig + armada overrides so Kconfig dependencies
-      # (e.g. LEDS_CLASS_MULTICOLOR=y before INPUT_KONKR_SYSBTN=y) are resolved before
-      # nixpkgs generate-config.pl runs its sequential make config pass.
+      # Seed armada_defconfig with defconfig + armada overrides + binder/board fragments
+      # so Kconfig dependencies are resolved before nixpkgs generate-config.pl runs.
       {
         cat "$out/arch/arm64/configs/defconfig"
-        echo ""
-        sed -E '/^[[:space:]]*CONFIG_[A-Z0-9_]+=/ s/[[:space:]]*#.*$//' \
-          "${kernelConfigDir}/armada-kernel.config.overrides"
+        for cfg in ${lib.escapeShellArgs configFiles}; do
+          echo ""
+          sed -E '/^[[:space:]]*CONFIG_[A-Z0-9_]+=/ s/[[:space:]]*#.*$//' "$cfg"
+        done
       } > "$out/arch/arm64/configs/armada_defconfig"
     '';
 
-  # Parse armadaos-freedom's config/armada-kernel.config.overrides into structuredExtraConfig.
+  # Parse armadaos-freedom's config fragments into structuredExtraConfig.
   parseOverrides =
     path:
     let
@@ -111,7 +166,6 @@ let
         let
           trimmed = lib.strings.trim raw;
           unsetMatch = builtins.match "^# CONFIG_([A-Z0-9_]+) is not set$" trimmed;
-          # Strip trailing inline comments on CONFIG_*= assignments (matching build-kernel.sh).
           assignMatch = builtins.match "^CONFIG_([A-Z0-9_]+)=([^#]*)(#.*)?$" trimmed;
         in
         if unsetMatch != null then
@@ -145,7 +199,7 @@ let
     in
     builtins.listToAttrs parsed;
 
-  armadaOverrides = parseOverrides "${kernelConfigDir}/armada-kernel.config.overrides";
+  armadaOverrides = lib.foldl' (acc: p: acc // parseOverrides p) { } configFiles;
 
   commonStructuredExtraConfig = armadaOverrides // {
     # Required by tb322fc-thermal's thermald --exclusive-control.
@@ -168,7 +222,7 @@ let
       {
         inherit pname;
         version = kernelVersion;
-        modDirVersion = "${kernelVersion}${localVersion}";
+        modDirVersion = "${lib.versions.pad 3 kernelVersion}${localVersion}";
         src = patchedSrc;
 
         defconfig = "armada_defconfig";
@@ -180,14 +234,21 @@ let
           // {
             LOCALVERSION = lib.mkForce (lib.kernel.freeform localVersion);
           }
-          // lib.optionalAttrs useLLVM {
-            LTO_CLANG_THIN = lib.mkForce lib.kernel.yes;
-            LTO_NONE = lib.mkForce lib.kernel.no;
-          };
+          // lib.optionalAttrs useLLVM (
+            {
+              LTO_CLANG_THIN = lib.mkForce lib.kernel.yes;
+              LTO_NONE = lib.mkForce lib.kernel.no;
+            }
+            // lib.optionalAttrs isKernel74 {
+              # Linux 7.4 RUST depends on `!DEBUG_INFO_BTF || (PAHOLE_HAS_LANG_EXCLUDE && !LTO)`.
+              # Disable DEBUG_INFO_BTF on LTO builds so CONFIG_RUST & ANDROID_BINDER_IPC_RUST survive.
+              DEBUG_INFO_BTF = lib.mkForce lib.kernel.no;
+            }
+          );
 
         extraMeta = {
           description =
-            "ArmadaOS-Freedom Linux ${kernelVersion} kernel with Qualcomm Iris VA-API patches"
+            "armadaos-freedom Linux ${kernelVersion} kernel with Qualcomm Iris VA-API patches"
             + lib.optionalString useLLVM " (LLVM + ThinLTO)";
           homepage = "https://github.com/ArmadaOS-Freedom/armadaos-freedom";
           platforms = [ "aarch64-linux" ];
