@@ -14,10 +14,20 @@ on:
     branches: [main]
     paths-ignore:
       - "README.md"
+      - "AGENTS.md"
+      - "CLAUDE.md"
+      - ".editorconfig"
+      - ".github/copilot-instructions.md"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
   pull_request:
     branches: [main]
     paths-ignore:
       - "README.md"
+      - "AGENTS.md"
+      - "CLAUDE.md"
+      - ".editorconfig"
+      - ".github/copilot-instructions.md"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
 
 permissions:
   contents: write
@@ -436,7 +446,8 @@ jobs:
           sudo chown "$(id -u):$(id -g)" /var/cache/ccache
 
       - name: Restore Mesa ccache
-        uses: actions/cache@v4
+        id: mesa-cache
+        uses: actions/cache/restore@v4
         with:
           path: /var/cache/ccache
           key: mesa-ccache-${{ runner.arch }}-${{ hashFiles('flake.lock', 'pkgs/armada-freedom/sources.json', 'pkgs/qcom-mobile/default.nix', 'pkgs/qcom-mobile/sources.json') }}
@@ -448,6 +459,7 @@ jobs:
           sudo mkdir -p /var/cache/ccache
           sudo chmod -R a+rwX /var/cache/ccache
           sudo chmod 1777 /var/cache/ccache
+          touch /tmp/mesa-ccache-before-build
 
       - uses: cachix/install-nix-action@v31
         with:
@@ -487,12 +499,27 @@ jobs:
           ./scripts/ci-build-and-push.sh "libcamera-qcom-mobile-aarch64-linux" "libcamera-qcom-mobile"
           ./scripts/ci-build-and-push.sh "mesa-qcom-mobile-aarch64-linux" "mesa-qcom-mobile"
 
-      - name: Normalize ccache permissions and report size
+      - name: Normalize ccache permissions and check whether cache updated
+        id: mesa-cache-check
         if: always()
         run: |
           sudo chown -R "$(id -u):$(id -g)" /var/cache/ccache || true
           sudo chmod -R a+rX /var/cache/ccache || true
           du -sh /var/cache/ccache || true
+          size_kb=$(du -sk /var/cache/ccache 2>/dev/null | awk '{print $1+0}')
+          if [ "${size_kb:-0}" -ge 1024 ] && [ -n "$(find /var/cache/ccache -type f -newer /tmp/mesa-ccache-before-build -print -quit 2>/dev/null)" ]; then
+            echo "should_save=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_save=false" >> "$GITHUB_OUTPUT"
+            echo "Skip saving Mesa ccache (size_kb=${size_kb:-0}, no new cache entries written)."
+          fi
+
+      - name: Save Mesa ccache
+        if: steps.mesa-cache.outputs.cache-hit != 'true' && steps.mesa-cache-check.outputs.should_save == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /var/cache/ccache
+          key: ${{ steps.mesa-cache.outputs.cache-primary-key }}
 
   # Dedicated runner for Denial Mobile companion services (Phonewave + Droidloom) on aarch64-linux
   build-aarch64-linux-denial-mobile:
@@ -580,7 +607,8 @@ jobs:
           sudo chown "$(id -u):$(id -g)" /var/cache/ccache /var/cache/thinlto
 
       - name: Restore Kernel LTO ccache & ThinLTO cache
-        uses: actions/cache@v4
+        id: kernel-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             /var/cache/ccache
@@ -594,6 +622,7 @@ jobs:
           sudo mkdir -p /var/cache/ccache /var/cache/thinlto
           sudo chmod -R a+rwX /var/cache/ccache /var/cache/thinlto
           sudo chmod 1777 /var/cache/ccache /var/cache/thinlto
+          touch /tmp/kernel-cache-before-build
 
       - uses: cachix/install-nix-action@v31
         with:
@@ -615,12 +644,29 @@ jobs:
           set -euo pipefail
           ./scripts/ci-build-and-push.sh "linux-armadaos-freedom-lto-aarch64-linux" "linux-armadaos-freedom-lto" "linux-armadaos-freedom-lto.modules" "linux-armadaos-freedom-lto.dev"
 
-      - name: Normalize cache permissions and report sizes
+      - name: Normalize cache permissions and check whether cache updated
+        id: kernel-cache-check
         if: always()
         run: |
           sudo chown -R "$(id -u):$(id -g)" /var/cache/ccache /var/cache/thinlto || true
           sudo chmod -R a+rX /var/cache/ccache /var/cache/thinlto || true
           du -sh /var/cache/ccache /var/cache/thinlto || true
+          size_kb=$(du -sk /var/cache/ccache /var/cache/thinlto 2>/dev/null | awk '{s+=$1} END {print s+0}')
+          if [ "${size_kb:-0}" -ge 1024 ] && [ -n "$(find /var/cache/ccache /var/cache/thinlto -type f -newer /tmp/kernel-cache-before-build -print -quit 2>/dev/null)" ]; then
+            echo "should_save=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_save=false" >> "$GITHUB_OUTPUT"
+            echo "Skip saving Kernel ccache/ThinLTO cache (size_kb=${size_kb:-0}, no new cache entries written)."
+          fi
+
+      - name: Save Kernel LTO ccache & ThinLTO cache
+        if: steps.kernel-cache.outputs.cache-hit != 'true' && steps.kernel-cache-check.outputs.should_save == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /var/cache/ccache
+            /var/cache/thinlto
+          key: ${{ steps.kernel-cache.outputs.cache-primary-key }}
 
   build-aarch64-darwin:
     name: Build aarch64-darwin
