@@ -180,6 +180,7 @@
                   screen-record
                   weatherd
                   phonewave-pushd
+                  braun
                   aleph2
                   ;
                 inherit (droidloomPkgs)
