@@ -206,6 +206,7 @@ jobs:
           ./scripts/ci-build-and-push.sh "mac-tahoe-x86_64-linux" "mac-tahoe" "mac-tahoe-apple-assets"
           ./scripts/ci-build-and-push.sh "denial-x86_64-linux" "denial"
           ./scripts/ci-build-and-push.sh "denial-plugin-manager-x86_64-linux" "denial-plugin-manager"
+          ./scripts/ci-build-and-push.sh "denial-lid-wake-x86_64-linux" "denial-lid-wake"
           ./scripts/ci-build-and-push.sh "gemini-desktop-x86_64-linux" "gemini-desktop"
           ./scripts/ci-build-and-push.sh "pipewire-lhdc-x86_64-linux" "pipewire-lhdc"
 
@@ -347,6 +348,7 @@ jobs:
           ./scripts/ci-build-and-push.sh "paseo-bun-aarch64-linux" "paseo-bun"
           ./scripts/ci-build-and-push.sh "denial-aarch64-linux" "denial"
           ./scripts/ci-build-and-push.sh "denial-plugin-manager-aarch64-linux" "denial-plugin-manager"
+          ./scripts/ci-build-and-push.sh "denial-lid-wake-aarch64-linux" "denial-lid-wake"
           ./scripts/ci-build-and-push.sh "denial-apps-aarch64-linux" "denial-apps"
           ./scripts/ci-build-and-push.sh "gemini-desktop-aarch64-linux" "gemini-desktop"
           ./scripts/ci-build-and-push.sh "pipewire-lhdc-aarch64-linux" "pipewire-lhdc"
