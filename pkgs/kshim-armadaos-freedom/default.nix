@@ -35,7 +35,12 @@ let
 
   pythonWithKconfig = pkgs.python3.withPackages (ps: [ ps.kconfiglib ]);
 
-  kshim-armadaos-freedom = pkgs.stdenv.mkDerivation {
+  kshim-armadaos-freedom = lib.makeOverridable (
+    {
+      defconfig ? "tb322fc_android_defconfig",
+      diskBootPubKey ? ./disk-boot-pub.pem,
+    }:
+    pkgs.stdenv.mkDerivation {
     pname = "kshim-armadaos-freedom";
     version = kshimVersion;
     src = armadaosFreedomSrc;
@@ -82,6 +87,7 @@ let
         "${./qcom-reboot-v7-spmi.patch}" \
         "${./neutral-boot-partition-label.patch}" \
         "${./allow-disk-boot-without-backup.patch}" \
+        "${./flexible-backup-partition-size.patch}" \
         "${./crdk-pinned-archive.patch}" \
         "${./libfdt-stdlib-include.patch}" \
         "${./0005-multigen-disk-boot.patch}"; do
@@ -200,13 +206,13 @@ PY
     '';
 
     meta = with lib; {
-      description = "Multi-generation DiskLinux kShimC runtime, packer, and NixOS boot installer (ArmadaOS-Freedom)";
+      description = "Multi-generation DiskLinux kShimC runtime, packer, and NixOS boot installer (armadaos-freedom)";
       homepage = "https://github.com/h0cheung/nix-packages";
       license = licenses.gpl3Plus;
       platforms = [ "aarch64-linux" ];
       mainProgram = "kshim-nixos-install";
     };
-  };
+  }) { inherit defconfig diskBootPubKey; };
 in
 {
   inherit kshim-armadaos-freedom;

@@ -513,7 +513,7 @@ index 4ce84a3..43b577e 100644
 +                                    out_manifest, scratch, scratch_bytes);
 +}
 diff --git a/src/core/main.c b/src/core/main.c
-index a748488..b6a72c4 100644
+index a748488..429af33 100644
 --- a/src/core/main.c
 +++ b/src/core/main.c
 @@ -346,7 +346,8 @@ static uint32_t unique_disk_diagnostic_index(const MANIFEST_VIEW *view, uint64_t
@@ -591,7 +591,7 @@ index a748488..b6a72c4 100644
 +                memcpy(labels[disk_menu_slot], disk_gens[0].label, sizeof(labels[0]));
 +                labels[disk_menu_slot][sizeof(labels[0]) - 1u] = '\0';
 +                names[disk_menu_slot] = labels[disk_menu_slot];
-+                roles[disk_menu_slot] = KSHIM_MENU_ROLE_UNKNOWN;
++                roles[disk_menu_slot] = KSHIM_MENU_ROLE_INTERNAL;
 +                is_disk_gen[disk_menu_slot] = true;
 +                memcpy(gen_dirs[disk_menu_slot], disk_gens[0].dir, sizeof(gen_dirs[0]));
 +                gen_dirs[disk_menu_slot][sizeof(gen_dirs[0]) - 1u] = '\0';
@@ -696,6 +696,38 @@ index a748488..b6a72c4 100644
              }
              if (!storage_settings_native_handoff_safe()) {
                  __asm__ volatile("msr daifset, #0xf" ::: "memory");
+diff --git a/src/core/platform.c b/src/core/platform.c
+index b3ef0ed..a703dbe 100644
+--- a/src/core/platform.c
++++ b/src/core/platform.c
+@@ -1091,6 +1091,9 @@ static int settings_append_system(struct menu_selection *menu, kshim_menu_role_t
+ 
+     *usable = 0;
+     if (settings_system_caller(menu, target, &caller)) {
++        if (role == KSHIM_MENU_ROLE_INTERNAL && menu->caller_names &&
++            menu->caller_names[caller] && menu->caller_names[caller][0] != '\0')
++            name = menu->caller_names[caller];
+         if (menu_append(page, name,
+                         kshim_menu_role_description(role,
+                             menu->caller_descriptions ? menu->caller_descriptions[caller] : NULL),
+@@ -1101,6 +1104,8 @@ static int settings_append_system(struct menu_selection *menu, kshim_menu_role_t
+             page->initial = row;
+         }
+         *usable = 1;
++    } else if (target == BOOT_TARGET_TF) {
++        return 0;
+     } else if (menu_append(page, name, kshim_menu_text(KSHIM_TEXT_UNAVAILABLE),
+                            MENU_UNAVAILABLE, 0, role)) {
+         return -1;
+@@ -1449,6 +1454,8 @@ static int menu_fill_settings(struct menu_selection *menu)
+                                 kshim_menu_role_description(default_roles[slot], NULL),
+                                 MENU_DEFAULT_SET, default_targets[slot], default_roles[slot]))
+                     return -1;
++            } else if (default_targets[slot] == BOOT_TARGET_TF) {
++                continue;
+             } else if (menu_append(page, name, kshim_menu_text(KSHIM_TEXT_UNAVAILABLE),
+                                    MENU_UNAVAILABLE, 0, default_roles[slot])) {
+                 return -1;
 diff --git a/src/include/boot_disk_entry.h b/src/include/boot_disk_entry.h
 index 21dabd9..3a963c0 100644
 --- a/src/include/boot_disk_entry.h

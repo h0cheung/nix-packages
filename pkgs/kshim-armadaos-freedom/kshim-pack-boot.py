@@ -73,8 +73,8 @@ def main() -> int:
     parser.add_argument(
         "--os-version-encoded",
         type=int,
-        default=503316904,
-        help="Encoded Android v4 os_version field (default 503316904 = 15.0.0/2026-08 when stock is 0)",
+        default=0,
+        help="Optional encoded Android v4 os_version override when stock is 0 (default 0: preserve stock header so ABL uses AVB security_patch for KeyMint)",
     )
     args = parser.parse_args()
 
