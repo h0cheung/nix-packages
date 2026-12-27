@@ -210,6 +210,8 @@ let
         "$out/libexec/armada/armada-powerd"
       install -Dm755 system_files/usr/libexec/armada/device-env \
         "$out/libexec/armada/device-env"
+      install -Dm755 system_files/usr/libexec/armada/tb322fc-soccp-suspend \
+        "$out/libexec/armada/tb322fc-soccp-suspend"
       install -Dm644 system_files/usr/lib/armada/armada_perf.py \
         "$out/lib/armada/armada_perf.py"
       install -Dm644 "${armadaSrc}/system_files/usr/lib/armada/armada_fan.py" \
@@ -239,8 +241,10 @@ let
       substituteInPlace "$out/libexec/armada/armada-powerd" \
         --replace-fail "#!/usr/bin/env python3" "#!${armadaPowerdPython}/bin/python3" \
         --replace-fail '"/usr/lib/armada"' "\"$out/lib/armada\"" \
-        --replace-fail '"/usr/share/armada/power-profiles.conf"' "\"$out/share/armada/power-profiles.conf\"" \
-        --replace-fail '"/usr/libexec/armada/device-env"' "\"$out/libexec/armada/device-env\""
+        --replace-fail '"/usr/share/armada/power-profiles.conf"' "\"$out/share/armada/power-profiles.conf\""
+
+      substituteInPlace "$out/libexec/armada/tb322fc-soccp-suspend" \
+        --replace-fail "#!/usr/bin/python3" "#!${pkgs.python3}/bin/python3"
 
       substituteInPlace "$out/lib/systemd/system/armada-powerd.service" \
         --replace-fail "/usr/libexec/armada/armada-powerd" "$out/libexec/armada/armada-powerd"
