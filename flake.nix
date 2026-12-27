@@ -228,12 +228,12 @@
               qcomMobilePkgs = import ./pkgs/qcom-mobile {
                 inherit pkgs;
                 lib = nixpkgs.lib;
-                inherit (armadaFreedomPkgs) armadaosFreedomSrc;
+                inherit (armadaFreedomPkgs) freedomSubPath;
               };
               armadaKernelPkgs = import ./pkgs/linux-armadaos-freedom {
                 inherit pkgs;
                 lib = nixpkgs.lib;
-                inherit (armadaFreedomPkgs) armadaosFreedomSrc;
+                inherit (armadaFreedomPkgs) freedomSubPath;
                 inherit (qcomMobilePkgs) irisVaapiSrc;
               };
             in
