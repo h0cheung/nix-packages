@@ -19,11 +19,13 @@ if [[ -n "${GITHUB_TOKEN:-}" ]]; then
 fi
 
 gh_commit() {
-  local owner="$1" repo="$2"
+  local owner="$1" repo="$2" ref="${3:-main}"
+  local enc_ref
+  enc_ref="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$ref")"
   curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 30 \
     -H "Accept: application/vnd.github+json" \
     "${CURL_AUTH[@]}" \
-    "https://api.github.com/repos/${owner}/${repo}/commits/main"
+    "https://api.github.com/repos/${owner}/${repo}/commits/${enc_ref}"
 }
 
 prefetch_github() {
@@ -58,16 +60,9 @@ format_snapshot_version() {
   fi
 }
 
-echo "[armada-freedom-update] Querying latest main commits..."
-FREEDOM_JSON="$(gh_commit ArmadaOS-Freedom armadaos-freedom)"
-ARMADA_JSON="$(gh_commit armada-os armada)"
-
-FREEDOM_REV="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d["sha"])' "$FREEDOM_JSON")"
-FREEDOM_DATE="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d["commit"]["committer"]["date"][:10])' "$FREEDOM_JSON")"
-
-ARMADA_REV="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d["sha"])' "$ARMADA_JSON")"
-ARMADA_DATE="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d["commit"]["committer"]["date"][:10])' "$ARMADA_JSON")"
-
+FREEDOM_OWNER="ArmadaOS-Freedom"
+FREEDOM_REPO="armadaos-freedom"
+FREEDOM_REF="main"
 CUR_FREEDOM_REV=""
 CUR_ARMADA_REV=""
 CUR_UMTP_REV=""
@@ -76,6 +71,12 @@ CUR_KERNEL_VER=""
 CUR_KERNEL_URL=""
 CUR_KERNEL_HASH=""
 if [[ -f "$SOURCES_FILE" ]]; then
+  FREEDOM_OWNER="$(json_get "$SOURCES_FILE" armadaos-freedom owner || true)"
+  FREEDOM_REPO="$(json_get "$SOURCES_FILE" armadaos-freedom repo || true)"
+  FREEDOM_REF="$(json_get "$SOURCES_FILE" armadaos-freedom ref || true)"
+  FREEDOM_OWNER="${FREEDOM_OWNER:-ArmadaOS-Freedom}"
+  FREEDOM_REPO="${FREEDOM_REPO:-armadaos-freedom}"
+  FREEDOM_REF="${FREEDOM_REF:-main}"
   CUR_FREEDOM_REV="$(json_get "$SOURCES_FILE" armadaos-freedom rev || true)"
   CUR_ARMADA_REV="$(json_get "$SOURCES_FILE" armada rev || true)"
   CUR_UMTP_REV="$(json_get "$SOURCES_FILE" umtp-responder rev || true)"
@@ -85,13 +86,23 @@ if [[ -f "$SOURCES_FILE" ]]; then
   CUR_KERNEL_HASH="$(json_get "$SOURCES_FILE" kernel hash || true)"
 fi
 
+echo "[armada-freedom-update] Querying latest commits (${FREEDOM_OWNER}/${FREEDOM_REPO}@${FREEDOM_REF}, armada-os/armada@main)..."
+FREEDOM_JSON="$(gh_commit "$FREEDOM_OWNER" "$FREEDOM_REPO" "$FREEDOM_REF")"
+ARMADA_JSON="$(gh_commit armada-os armada main)"
+
+FREEDOM_REV="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d["sha"])' "$FREEDOM_JSON")"
+FREEDOM_DATE="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d["commit"]["committer"]["date"][:10])' "$FREEDOM_JSON")"
+
+ARMADA_REV="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d["sha"])' "$ARMADA_JSON")"
+ARMADA_DATE="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d["commit"]["committer"]["date"][:10])' "$ARMADA_JSON")"
+
 if [[ "$FREEDOM_REV" == "$CUR_FREEDOM_REV" && "$ARMADA_REV" == "$CUR_ARMADA_REV" && -n "$CUR_KERNEL_HASH" && "${1:-}" != "--force" ]]; then
   echo "[armada-freedom-update] Already at latest commits (freedom=${FREEDOM_REV:0:10}, armada=${ARMADA_REV:0:10}, kernel=${CUR_KERNEL_VER})"
   exit 0
 fi
 
-echo "[armada-freedom-update] Prefetching ArmadaOS-Freedom/armadaos-freedom @ ${FREEDOM_REV:0:10}..."
-FREEDOM_PREFETCH="$(prefetch_github ArmadaOS-Freedom armadaos-freedom "$FREEDOM_REV")"
+echo "[armada-freedom-update] Prefetching ${FREEDOM_OWNER}/${FREEDOM_REPO} @ ${FREEDOM_REV:0:10} (${FREEDOM_REF})..."
+FREEDOM_PREFETCH="$(prefetch_github "$FREEDOM_OWNER" "$FREEDOM_REPO" "$FREEDOM_REV")"
 FREEDOM_HASH="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["hash"])' "$FREEDOM_PREFETCH")"
 FREEDOM_STORE="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["storePath"])' "$FREEDOM_PREFETCH")"
 
@@ -229,6 +240,7 @@ TMP_OUT="$(mktemp "${SOURCES_FILE}.XXXXXX")"
 trap 'rm -rf "$TMP_DIR" "$TMP_OUT"' EXIT
 
 python3 - "$TMP_OUT" \
+  "$FREEDOM_OWNER" "$FREEDOM_REPO" "$FREEDOM_REF" \
   "$FREEDOM_REV" "$FREEDOM_DATE" "$FREEDOM_HASH" \
   "$ARMADA_REV" "$ARMADA_DATE" "$ARMADA_HASH" \
   "$UMTP_VER" "$UMTP_REV" "$UMTP_HASH" \
@@ -237,20 +249,27 @@ import json, sys
 
 (
     out_path,
+    f_owner, f_repo, f_ref,
     f_rev, f_date, f_hash,
     a_rev, a_date, a_hash,
     u_ver, u_rev, u_hash,
     k_ver, k_url, k_hash,
-) = sys.argv[1:14]
+) = sys.argv[1:17]
+
+freedom_entry = {
+    "owner": f_owner,
+    "repo": f_repo,
+}
+if f_ref and f_ref != "main":
+    freedom_entry["ref"] = f_ref
+freedom_entry.update({
+    "rev": f_rev,
+    "date": f_date,
+    "hash": f_hash,
+})
 
 data = {
-    "armadaos-freedom": {
-        "owner": "ArmadaOS-Freedom",
-        "repo": "armadaos-freedom",
-        "rev": f_rev,
-        "date": f_date,
-        "hash": f_hash,
-    },
+    "armadaos-freedom": freedom_entry,
     "armada": {
         "owner": "armada-os",
         "repo": "armada",
