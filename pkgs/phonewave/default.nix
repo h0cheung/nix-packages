@@ -19,30 +19,34 @@ let
       nativeBuildInputs ? [ ],
       buildInputs ? [ ],
       postInstall ? "",
+      postPatch ? "",
       postFixup ? "",
       cargoTestFlags ? [ ],
       doCheck ? true,
       license ? lib.licenses.mit,
     }:
-    pkgs.rustPlatform.buildRustPackage {
-      inherit
-        pname
-        nativeBuildInputs
-        buildInputs
-        postInstall
-        postFixup
-        cargoTestFlags
-        doCheck
-        ;
-      version = phonewaveVersion;
-      src = phonewaveSrc + "/${subdir}";
-      cargoLock.lockFile = phonewaveSrc + "/${subdir}/Cargo.lock";
-      meta = {
-        inherit description license;
-        homepage = "https://github.com/denialwm/phonewave";
-        platforms = [ "aarch64-linux" ];
-      };
-    };
+    pkgs.rustPlatform.buildRustPackage (
+      {
+        inherit
+          pname
+          nativeBuildInputs
+          buildInputs
+          postInstall
+          postFixup
+          cargoTestFlags
+          doCheck
+          ;
+        version = phonewaveVersion;
+        src = phonewaveSrc + "/${subdir}";
+        cargoLock.lockFile = phonewaveSrc + "/${subdir}/Cargo.lock";
+        meta = {
+          inherit description license;
+          homepage = "https://github.com/denialwm/phonewave";
+          platforms = [ "aarch64-linux" ];
+        };
+      }
+      // lib.optionalAttrs (postPatch != "") { inherit postPatch; }
+    );
 
   phonewave-gatekeeper = mkPhonewaveRust {
     pname = "phonewave-gatekeeper";
@@ -193,6 +197,45 @@ let
     '';
   };
 
+  braun = mkPhonewaveRust {
+    pname = "braun";
+    subdir = "services/camera/braun";
+    description = "Camera service for Qualcomm phones (qcom-camss RAW10 + Vulkan ISP for Denial Camera)";
+    nativeBuildInputs = [ pkgs.patchelf ];
+    buildInputs = [ pkgs.vulkan-loader ];
+    # Test reads sibling ../../../../devices calibration files outside the subdir source root.
+    cargoTestFlags = [
+      "--"
+      "--skip"
+      "profile::tests::device_calibrations_parse"
+    ];
+    postPatch = ''
+      substituteInPlace src/profile.rs \
+        --replace-fail 'pub const SENSORS: &str = "/usr/share/braun/sensors";' \
+                       "pub const SENSORS: &str = \"$out/share/braun/sensors\";"
+    '';
+    postInstall = ''
+      install -Dm644 packaging/braun.service "$out/lib/systemd/system/braun.service"
+      install -Dm644 packaging/org.braun.service \
+        "$out/share/dbus-1/system-services/org.braun.service"
+      substituteInPlace \
+        "$out/lib/systemd/system/braun.service" \
+        "$out/share/dbus-1/system-services/org.braun.service" \
+        --replace-fail '/usr/bin/braun' "$out/bin/braun"
+      install -Dm644 packaging/org.braun.conf \
+        "$out/share/dbus-1/system.d/org.braun.conf"
+      install -Dm644 packaging/braun.sysusers \
+        "$out/lib/sysusers.d/braun.conf"
+      install -d "$out/share/braun/sensors"
+      install -m644 sensors/*.toml "$out/share/braun/sensors/"
+    '';
+    postFixup = ''
+      patchelf --add-rpath ${lib.makeLibraryPath [ pkgs.vulkan-loader ]} \
+        "$out/bin/braun" \
+        "$out/bin/braunctl"
+    '';
+  };
+
   aleph2 = pkgs.stdenv.mkDerivation {
     pname = "aleph2";
     version = phonewaveVersion;
@@ -255,6 +298,7 @@ in
     screen-record
     weatherd
     phonewave-pushd
+    braun
     aleph2
     ;
 }
