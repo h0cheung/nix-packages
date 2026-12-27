@@ -7,11 +7,33 @@
 {
   pkgs,
   msime,
+  crane,
+  rust-overlay,
 }:
 
 let
   inherit (pkgs) lib;
   version = lib.trim (builtins.readFile "${msime}/platforms/linux/version.txt");
+
+  # Pre-hashed Cargo git dependencies (e.g. llama-cpp-rs + llama.cpp submodule) so crane
+  # uses lazy FOD pkgs.fetchgit instead of eval-time builtins.fetchGit.
+  cargoGitHashes = builtins.fromJSON (builtins.readFile ./cargo-git-hashes.json);
+  craneWithGitHashes = crane // {
+    mkLib =
+      p:
+      (crane.mkLib p).overrideScope (
+        _final: prev: {
+          vendorGitDeps =
+            args:
+            prev.vendorGitDeps (
+              args
+              // {
+                outputHashes = cargoGitHashes // (args.outputHashes or { });
+              }
+            );
+        }
+      );
+  };
 
   frontendSrc = pkgs.runCommand "msime-desktop-frontend-src-${version}" { } ''
     mkdir -p $out/apps/desktop $out/apps/harmony $out/packages $out/resources $out/platforms/linux
@@ -72,7 +94,11 @@ let
     '';
   };
 
-  msimePkgs = msime.overlays.default pkgs pkgs;
+  msimePkgs =
+    (import "${msime}/platforms/linux/nix" {
+      inherit pkgs rust-overlay;
+      crane = craneWithGitHashes;
+    }).packages;
 
   msimeDesktop = msimePkgs.msime-desktop.overrideAttrs (old: {
     preBuild = ''

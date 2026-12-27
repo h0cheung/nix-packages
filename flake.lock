@@ -301,6 +301,14 @@
         "mac-tahoe": "mac-tahoe",
         "macsimize6": "macsimize6",
         "msime": "msime",
+        "msime-crane": [
+          "msime",
+          "crane"
+        ],
+        "msime-rust-overlay": [
+          "msime",
+          "rust-overlay"
+        ],
         "nix-cachyos-kernel": "nix-cachyos-kernel",
         "nixpkgs": "nixpkgs_2",
         "paseo-src": "paseo-src",

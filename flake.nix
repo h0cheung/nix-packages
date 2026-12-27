@@ -49,6 +49,8 @@
       url = "github:metasequoiaime/msime/linux-v0.20.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    msime-crane.follows = "msime/crane";
+    msime-rust-overlay.follows = "msime/rust-overlay";
   };
 
   outputs =
@@ -63,6 +65,8 @@
       mac-tahoe,
       gemini-desktop-src,
       msime,
+      msime-crane,
+      msime-rust-overlay,
     }@inputs:
     let
       supportedSystems = [
@@ -97,7 +101,11 @@
             let
               macTahoePkgs = mac-tahoe.lib.mkPackages pkgs;
               denial = pkgs.callPackage ./pkgs/denial { };
-              msimePkgs = import ./pkgs/msime { inherit pkgs msime; };
+              msimePkgs = import ./pkgs/msime {
+                inherit pkgs msime;
+                crane = msime-crane;
+                rust-overlay = msime-rust-overlay;
+              };
             in
             {
               appmenu-gtk3-module = pkgs.callPackage ./pkgs/appmenu-gtk3-module.nix {
