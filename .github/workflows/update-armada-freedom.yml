@@ -159,6 +159,11 @@ jobs:
           sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
           chmod 600 /etc/nix-cache.netrc
 
+      - name: Create ccache directory owned by runner
+        run: |
+          sudo mkdir -p /var/cache/ccache
+          sudo chown "$(id -u):$(id -g)" /var/cache/ccache
+
       - name: Restore Mesa ccache
         uses: actions/cache@v4
         with:
@@ -235,6 +240,11 @@ jobs:
           printf 'machine nix.h0cheung.de\nlogin nix\npassword %s\n' "${{ secrets.NIX_CACHE_DOWNLOAD_TOKEN }}" | sudo tee /etc/nix-cache.netrc >/dev/null
           sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
           chmod 600 /etc/nix-cache.netrc
+
+      - name: Create cache directories owned by runner
+        run: |
+          sudo mkdir -p /var/cache/ccache /var/cache/thinlto
+          sudo chown "$(id -u):$(id -g)" /var/cache/ccache /var/cache/thinlto
 
       - name: Restore Kernel LTO ccache & ThinLTO cache
         uses: actions/cache@v4
