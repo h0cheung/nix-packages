@@ -243,7 +243,31 @@ let
     };
   };
 
-  mesa-qcom-mobile = pkgs.mesa.overrideAttrs (old: {
+  # Wrap gcc with ccache automatically when a writable /var/cache/ccache is mounted
+  # into the Nix sandbox (e.g. CI via extra-sandbox-paths). Otherwise CCACHE_DISABLE=1
+  # keeps builds pure with identical outPath and zero runtime closure impact.
+  mesaCcacheStdenv = pkgs.overrideCC pkgs.stdenv (
+    pkgs.ccacheWrapper.override {
+      cc = pkgs.stdenv.cc;
+      extraConfig = ''
+        export CCACHE_COMPRESS=1
+        export CCACHE_COMPRESSLEVEL=6
+        export CCACHE_BASEDIR=/build
+        export CCACHE_NOHASHDIR=1
+        export CCACHE_SLOPPINESS=file_macro,time_macros,include_file_mtime,include_file_ctime,locale
+        export CCACHE_MAXSIZE=2G
+        export CCACHE_COMPILERCHECK="string:${pkgs.stdenv.cc.cc}"
+        if [ -d /var/cache/ccache ] && [ -w /var/cache/ccache ]; then
+          export CCACHE_DIR=/var/cache/ccache
+          export CCACHE_UMASK=000
+        else
+          export CCACHE_DISABLE=1
+        fi
+      '';
+    }
+  );
+
+  mesa-qcom-mobile = (pkgs.mesa.override { stdenv = mesaCcacheStdenv; }).overrideAttrs (old: {
     pname = "mesa-qcom-mobile";
     postPatch =
       (old.postPatch or "")

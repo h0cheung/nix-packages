@@ -220,7 +220,6 @@
                   tb322fc-firmware
                   ;
                 inherit (armadaKernelPkgs)
-                  linux-armadaos-freedom
                   linux-armadaos-freedom-lto
                   ;
               }
@@ -247,7 +246,6 @@
             in
             {
               inherit (armadaKernelPkgs)
-                linuxPackages_armadaos_freedom
                 linuxPackages_armadaos_freedom_lto
                 ;
             }
