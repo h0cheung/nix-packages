@@ -1,0 +1,52 @@
+From 21725ea156c772c034bfea25bde899dc3e0bddc9 Mon Sep 17 00:00:00 2001
+From: Doctor Logix <doctor.logix@gmail.com>
+Date: Mon, 14 Dec 2026 10:45:46 +0100
+Subject: [PATCH] misc: fastrpc: avoid client_id 1 for DSP default listener
+ wakeup
+
+Commit 37d56e0fb08e ("misc: fastrpc: Add support for multiple PD from one
+process") changed the DSP client identifier from current->tgid to
+session_idx + 1, so the first open session receives client_id = 1.
+
+Qualcomm SM8350 SLPI firmware (ftq_group_default_init) passes the
+registered default listener's client ID as the wake count to
+qurt_futex_wake(). When two DSP threads wait on the default listener at
+boot (for example sns_fusion_sensor and SNS_REG_TASK on Xiaomi 11T Pro),
+client_id = 1 wakes only one waiter and leaves the second thread asleep
+until the listener exits.
+
+Start client IDs at FASTRPC_CLIENT_ID_BASE (1000) so every session keeps
+a unique positive identifier while waking all waiting DSP threads.
+
+Fixes: 37d56e0fb08e ("misc: fastrpc: Add support for multiple PD from one process")
+---
+ drivers/misc/fastrpc.c | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/misc/fastrpc.c b/drivers/misc/fastrpc.c
+index 9cc591dd119dfd..446f5e39a9845d 100644
+--- a/drivers/misc/fastrpc.c
++++ b/drivers/misc/fastrpc.c
+@@ -36,6 +36,12 @@
+ #define CDSP_DOMAIN_ID (3)
+ #define GDSP_DOMAIN_ID (4)
+ #define FASTRPC_MAX_SESSIONS	14
++/*
++ * Start client IDs well above 1: some DSP firmware passes the client ID
++ * as the wake count to qurt_futex_wake() when the default listener
++ * registers, so client_id = 1 leaves a second waiting DSP thread asleep.
++ */
++#define FASTRPC_CLIENT_ID_BASE	1000
+ #define FASTRPC_MAX_VMIDS	16
+ #define FASTRPC_ALIGN		128
+ #define FASTRPC_MAX_FDLIST	16
+@@ -1791,8 +1797,7 @@ static struct fastrpc_session_ctx *fastrpc_session_alloc(
+ 		if (!cctx->session[i].used && cctx->session[i].valid) {
+ 			cctx->session[i].used = true;
+ 			session = &cctx->session[i];
+-			/* any non-zero ID will work, session_idx + 1 is the simplest one */
+-			fl->client_id = i + 1;
++			fl->client_id = FASTRPC_CLIENT_ID_BASE + i;
+ 			break;
+ 		}
+ 	}

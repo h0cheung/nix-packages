@@ -1,0 +1,89 @@
+From 4ab495dc135d9369b712510bfdd74001586b099a Mon Sep 17 00:00:00 2001
+From: Doctor Logix <doctor.logix@gmail.com>
+Date: Tue, 15 Dec 2026 18:31:49 +0100
+Subject: [PATCH] drm/msm/gpu: raise a late fence's clock one OPP, not twice
+ over
+
+A fence still pending 3 ms before its deadline doubled the GPU clock for
+one polling window, and the doubling started from the current clock, which
+an earlier boost may already have raised. On roadstr a 120 Hz client whose
+GPU work starts late in its period sent the Adreno from 645 MHz to its
+1150 MHz top whenever a frame ran late: 11-17 % of the time at the top,
+640-690 MHz on average for work that needs about 450.
+
+Raise the floor one OPP above the clock that ran the late work instead.
+A frame still late one step up raises it again at its own deadline. The
+boost after an idle period keeps doubling.
+---
+ drivers/gpu/drm/msm/msm_fence.c       |  2 +-
+ drivers/gpu/drm/msm/msm_gpu.h         |  1 +
+ drivers/gpu/drm/msm/msm_gpu_devfreq.c | 31 +++++++++++++++++++++++++++
+ 3 files changed, 33 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/msm/msm_fence.c b/drivers/gpu/drm/msm/msm_fence.c
+index d62bd48efa87fc..b733d85b9b1bc4 100644
+--- a/drivers/gpu/drm/msm/msm_fence.c
++++ b/drivers/gpu/drm/msm/msm_fence.c
+@@ -35,7 +35,7 @@ static void deadline_work(struct kthread_work *work)
+ 	if (msm_fence_completed(fctx, fctx->next_deadline_fence))
+ 		return;
+ 
+-	msm_devfreq_boost(fctx2gpu(fctx), 2);
++	msm_devfreq_boost_step(fctx2gpu(fctx));
+ }
+ 
+ 
+diff --git a/drivers/gpu/drm/msm/msm_gpu.h b/drivers/gpu/drm/msm/msm_gpu.h
+index d982add53e0585..5930bbbd2ce667 100644
+--- a/drivers/gpu/drm/msm/msm_gpu.h
++++ b/drivers/gpu/drm/msm/msm_gpu.h
+@@ -762,6 +762,7 @@ void msm_devfreq_cleanup(struct msm_gpu *gpu);
+ void msm_devfreq_resume(struct msm_gpu *gpu);
+ void msm_devfreq_suspend(struct msm_gpu *gpu);
+ void msm_devfreq_boost(struct msm_gpu *gpu, unsigned factor);
++void msm_devfreq_boost_step(struct msm_gpu *gpu);
+ void msm_devfreq_active(struct msm_gpu *gpu);
+ void msm_devfreq_idle(struct msm_gpu *gpu);
+ 
+diff --git a/drivers/gpu/drm/msm/msm_gpu_devfreq.c b/drivers/gpu/drm/msm/msm_gpu_devfreq.c
+index 0bf57be19e9e08..9ee7165ec0739f 100644
+--- a/drivers/gpu/drm/msm/msm_gpu_devfreq.c
++++ b/drivers/gpu/drm/msm/msm_gpu_devfreq.c
+@@ -442,6 +442,37 @@ void msm_devfreq_boost(struct msm_gpu *gpu, unsigned factor)
+ 			       HRTIMER_MODE_REL);
+ }
+ 
++/*
++ * A fence still pending 3ms before its deadline: the clock running its work
++ * was not enough. Raise the floor one OPP above that clock for a polling
++ * window. Doubling it sent a 645 MHz Adreno to its 1150 MHz top whenever a
++ * frame ran late, and a boost doubled an already boosted clock. A frame still
++ * late one step up raises it again at its own deadline.
++ */
++void msm_devfreq_boost_step(struct msm_gpu *gpu)
++{
++	struct msm_gpu_devfreq *df = &gpu->devfreq;
++	struct dev_pm_opp *opp;
++	unsigned long now, freq;
++
++	if (!has_devfreq(gpu))
++		return;
++
++	now = get_freq(gpu);
++	freq = now + 1;
++	opp = dev_pm_opp_find_freq_ceil(&gpu->pdev->dev, &freq);
++	if (IS_ERR(opp))
++		freq = now;
++	else
++		dev_pm_opp_put(opp);
++
++	dev_pm_qos_update_request(&df->boost_freq, DIV_ROUND_UP(freq, HZ_PER_KHZ));
++
++	msm_hrtimer_queue_work(&df->boost_work,
++			       ms_to_ktime(msm_devfreq_profile.polling_ms),
++			       HRTIMER_MODE_REL);
++}
++
+ void msm_devfreq_active(struct msm_gpu *gpu)
+ {
+ 	struct msm_gpu_devfreq *df = &gpu->devfreq;

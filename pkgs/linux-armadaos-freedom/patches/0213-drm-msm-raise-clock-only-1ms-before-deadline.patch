@@ -1,0 +1,78 @@
+From cd24a30390bb166e1113937cedfe523c0d06b943 Mon Sep 17 00:00:00 2001
+From: Doctor Logix <doctor.logix@gmail.com>
+Date: Thu, 24 Dec 2026 18:05:40 +0100
+Subject: [PATCH] drm/msm: raise the clock only for fences pending 1 ms before
+ their deadline
+
+A fence still pending 3 ms before its deadline raised the clock one OPP.
+A frame that is only submitted late is still pending then whatever its
+GPU work: scrolling a browser at 120 Hz kept a Motorola Edge 70's Adreno
+at 1150 MHz, its top, with every frame on time and the GPU under 40 %
+busy. In a trace of 2308 such raises about 10 % were for work that would
+still have been running 1 ms before the refresh.
+
+Use 1 ms, as panfrost does for the same reason.
+---
+ drivers/gpu/drm/msm/msm_fence.c       | 20 ++++++++++++++------
+ drivers/gpu/drm/msm/msm_gpu_devfreq.c |  2 +-
+ 2 files changed, 15 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/msm_fence.c b/drivers/gpu/drm/msm/msm_fence.c
+index b733d85b9b1bc4..d8fb8cc6f97b32 100644
+--- a/drivers/gpu/drm/msm/msm_fence.c
++++ b/drivers/gpu/drm/msm/msm_fence.c
+@@ -16,6 +16,14 @@ static struct msm_gpu *fctx2gpu(struct msm_fence_context *fctx)
+ 	return priv->gpu;
+ }
+ 
++/*
++ * How long before a fence's deadline a pending fence raises the clock. With
++ * 3 ms a frame that was only submitted late raised it whatever its GPU work:
++ * a browser scrolling at 120 Hz held an Adreno at its top OPP with every
++ * frame on time and the GPU under 40 % busy.
++ */
++#define MSM_DEADLINE_LEAD_US	1000
++
+ static enum hrtimer_restart deadline_timer(struct hrtimer *t)
+ {
+ 	struct msm_fence_context *fctx = container_of(t,
+@@ -142,8 +150,8 @@ static void msm_fence_set_deadline(struct dma_fence *fence, ktime_t deadline)
+ 	now = ktime_get();
+ 
+ 	/*
+-	 * One timer serves the context: it fires 3ms before the earliest
+-	 * pending deadline and boosts unless the newest fence given a
++	 * One timer serves the context: it fires MSM_DEADLINE_LEAD_US before
++	 * the earliest pending deadline and boosts unless the newest fence given a
+ 	 * deadline has signaled. Fences of a context signal in order, so that
+ 	 * fence covers the earlier ones. Seqnos wrap (a context starts 256
+ 	 * fences before the rollover), so the newest is the later one in
+@@ -170,11 +178,11 @@ static void msm_fence_set_deadline(struct dma_fence *fence, ktime_t deadline)
+ 
+ 	if (arm) {
+ 		/*
+-		 * Set timer to trigger boost 3ms before deadline, or
+-		 * if we are already less than 3ms before the deadline
+-		 * schedule boost work immediately.
++		 * Set timer to trigger boost MSM_DEADLINE_LEAD_US before the
++		 * deadline, or if we are already closer to it schedule boost
++		 * work immediately.
+ 		 */
+-		deadline = ktime_sub(deadline, ms_to_ktime(3));
++		deadline = ktime_sub(deadline, us_to_ktime(MSM_DEADLINE_LEAD_US));
+ 
+ 		if (ktime_after(now, deadline)) {
+ 			kthread_queue_work(fctx2gpu(fctx)->worker,
+diff --git a/drivers/gpu/drm/msm/msm_gpu_devfreq.c b/drivers/gpu/drm/msm/msm_gpu_devfreq.c
+index 837bfeeaa27e32..412b51f6e97b19 100644
+--- a/drivers/gpu/drm/msm/msm_gpu_devfreq.c
++++ b/drivers/gpu/drm/msm/msm_gpu_devfreq.c
+@@ -498,7 +498,7 @@ void msm_devfreq_boost(struct msm_gpu *gpu, unsigned factor)
+ }
+ 
+ /*
+- * A fence still pending 3ms before its deadline: the clock running its work
++ * A fence still pending shortly before its deadline: the clock running its work
+  * was not enough. Raise the floor one OPP above that clock for a polling
+  * window. Doubling it sent a 645 MHz Adreno to its 1150 MHz top whenever a
+  * frame ran late, and a boost doubled an already boosted clock. A frame still
