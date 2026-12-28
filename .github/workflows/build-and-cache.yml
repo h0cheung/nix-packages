@@ -622,7 +622,6 @@ jobs:
           sudo mkdir -p /var/cache/ccache /var/cache/thinlto
           sudo chmod -R a+rwX /var/cache/ccache /var/cache/thinlto
           sudo chmod 1777 /var/cache/ccache /var/cache/thinlto
-          touch /tmp/kernel-cache-before-build
 
       - uses: cachix/install-nix-action@v31
         with:
@@ -642,6 +641,8 @@ jobs:
           NIX_CACHE_TAG: ${{ github.run_id }}
         run: |
           set -euo pipefail
+          CCACHE_DIR=/var/cache/ccache nix shell --inputs-from . nixpkgs#ccache -c ccache -z || true
+          touch /tmp/kernel-cache-before-build
           ./scripts/ci-build-and-push.sh "linux-armadaos-freedom-lto-aarch64-linux" "linux-armadaos-freedom-lto" "linux-armadaos-freedom-lto.modules" "linux-armadaos-freedom-lto.dev"
 
       - name: Normalize cache permissions and check whether cache updated
@@ -650,6 +651,7 @@ jobs:
         run: |
           sudo chown -R "$(id -u):$(id -g)" /var/cache/ccache /var/cache/thinlto || true
           sudo chmod -R a+rX /var/cache/ccache /var/cache/thinlto || true
+          CCACHE_DIR=/var/cache/ccache nix shell --inputs-from . nixpkgs#ccache -c ccache -s || true
           du -sh /var/cache/ccache /var/cache/thinlto || true
           size_kb=$(du -sk /var/cache/ccache /var/cache/thinlto 2>/dev/null | awk '{s+=$1} END {print s+0}')
           if [ "${size_kb:-0}" -ge 1024 ] && [ -n "$(find /var/cache/ccache /var/cache/thinlto -type f -newer /tmp/kernel-cache-before-build -print -quit 2>/dev/null)" ]; then

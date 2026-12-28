@@ -261,41 +261,58 @@ let
     exec ${pkgs.llvmPackages.bintools}/bin/ld.lld "$@"
   '';
 
-  linux-armadaos-freedom-lto = pkgs.buildLinux {
-    pname = "linux-armadaos-freedom-lto";
-    version = kernelVersion;
-    modDirVersion = "${lib.versions.pad 3 kernelVersion}-armadaos-freedom-lto";
-    src = patchedSrc;
+  modDirVersion = "${lib.versions.pad 3 kernelVersion}-armadaos-freedom-lto";
 
-    stdenv = llvmStdenv;
-    defconfig = "armada_defconfig";
-    autoModules = false;
-    ignoreConfigErrors = true;
-    extraMakeFlags = [
-      "LLVM=1"
-      "LLVM_IAS=1"
-      "LD=${ldLldCached}"
-    ];
+  linux-armadaos-freedom-lto =
+    (pkgs.buildLinux {
+      pname = "linux-armadaos-freedom-lto";
+      version = kernelVersion;
+      inherit modDirVersion;
+      src = patchedSrc;
 
-    structuredExtraConfig =
-      commonStructuredExtraConfig
-      // {
-        LOCALVERSION = lib.mkForce (lib.kernel.freeform "-armadaos-freedom-lto");
-        LTO_CLANG_THIN = lib.mkForce lib.kernel.yes;
-        LTO_NONE = lib.mkForce lib.kernel.no;
-      }
-      // lib.optionalAttrs isKernel74 {
-        # Linux 7.4 RUST depends on `!DEBUG_INFO_BTF || (PAHOLE_HAS_LANG_EXCLUDE && !LTO)`.
-        # Disable DEBUG_INFO_BTF on LTO builds so CONFIG_RUST & ANDROID_BINDER_IPC_RUST survive.
-        DEBUG_INFO_BTF = lib.mkForce lib.kernel.no;
+      stdenv = llvmStdenv;
+      defconfig = "armada_defconfig";
+      autoModules = false;
+      ignoreConfigErrors = true;
+      extraMakeFlags = [
+        "LLVM=1"
+        "LLVM_IAS=1"
+        "LD=${ldLldCached}"
+      ];
+
+      structuredExtraConfig =
+        commonStructuredExtraConfig
+        // {
+          LOCALVERSION = lib.mkForce (lib.kernel.freeform "-armadaos-freedom-lto");
+          LTO_CLANG_THIN = lib.mkForce lib.kernel.yes;
+          LTO_NONE = lib.mkForce lib.kernel.no;
+        }
+        // lib.optionalAttrs isKernel74 {
+          # Linux 7.4 RUST depends on `!DEBUG_INFO_BTF || (PAHOLE_HAS_LANG_EXCLUDE && !LTO)`.
+          # Disable DEBUG_INFO_BTF on LTO builds so CONFIG_RUST & ANDROID_BINDER_IPC_RUST survive.
+          DEBUG_INFO_BTF = lib.mkForce lib.kernel.no;
+        };
+
+      extraMeta = {
+        description = "armadaos-freedom Linux ${kernelVersion} kernel with Qualcomm Iris VA-API patches (LLVM + ThinLTO)";
+        homepage = "https://github.com/ArmadaOS-Freedom/armadaos-freedom";
+        platforms = [ "aarch64-linux" ];
       };
-
-    extraMeta = {
-      description = "armadaos-freedom Linux ${kernelVersion} kernel with Qualcomm Iris VA-API patches (LLVM + ThinLTO)";
-      homepage = "https://github.com/ArmadaOS-Freedom/armadaos-freedom";
-      platforms = [ "aarch64-linux" ];
-    };
-  };
+    }).overrideAttrs (old: {
+      # Unpack and compile under a hash-independent path (/build/src-root/source)
+      # matching buildRoot (/build/build) instead of $dev/lib/modules/<ver>/source.
+      # Otherwise every patch bump changes $dev's store hash, breaking ccache and
+      # ld.lld ThinLTO caches across derivations.
+      preUnpack = ''
+        mkdir -p "$NIX_BUILD_TOP/src-root"
+        cd "$NIX_BUILD_TOP/src-root"
+      '';
+      postInstall = ''
+        mkdir -p "$dev/lib/modules/${modDirVersion}"
+        mv -- "$NIX_BUILD_TOP/src-root/source" "$dev/lib/modules/${modDirVersion}/source"
+        cd -- "$dev/lib/modules/${modDirVersion}/source"
+      '' + (old.postInstall or "");
+    });
 in
 {
   inherit linux-armadaos-freedom-lto;
