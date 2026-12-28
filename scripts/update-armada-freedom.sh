@@ -126,6 +126,23 @@ fi
 # 2. Kernel source URL & hash (support SOURCE_URL override, -rc tarballs, and stable kernel.org)
 KERNEL_ENV="$FREEDOM_STORE/packages/kernel/BASE.env"
 KERNEL_VER="$(read_env_var "$KERNEL_ENV" VERSION)"
+# Upstream BASE.env may keep the previous default VERSION at top level while gating
+# a newer series (e.g. 7.4) on every board migrating. If a conditional VERSION= line
+# has at least one non-empty board series under patches/<major.minor>/*/series, adopt it.
+COND_KERNEL_VER="$(awk -F= '/^[[:space:]]+VERSION=/ {sub(/^[^=]*=/, ""); v=$0} END {print v}' "$KERNEL_ENV" | tr -d '[:space:]"'\''')"
+if [[ -n "$COND_KERNEL_VER" && "$COND_KERNEL_VER" != "$KERNEL_VER" ]]; then
+  COND_SERIES="$COND_KERNEL_VER"
+  if [[ "$COND_KERNEL_VER" =~ ^([0-9]+\.[0-9]+)\.[0-9]+ ]]; then
+    COND_SERIES="${BASH_REMATCH[1]}"
+  fi
+  for s in "$FREEDOM_STORE/packages/kernel/patches/${COND_SERIES}"/*/series; do
+    if [[ -s "$s" ]]; then
+      echo "[armada-freedom-update] Adopting conditional kernel version ${COND_KERNEL_VER} (non-empty series found under patches/${COND_SERIES}/)"
+      KERNEL_VER="$COND_KERNEL_VER"
+      break
+    fi
+  done
+fi
 KERNEL_EXPLICIT_URL="$(read_env_var "$KERNEL_ENV" SOURCE_URL || true)"
 if [[ -z "$KERNEL_VER" ]]; then
   echo "[armada-freedom-update] ERROR: could not parse VERSION from $KERNEL_ENV" >&2

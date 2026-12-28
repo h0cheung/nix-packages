@@ -100,7 +100,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: armada-snapshot
-          path: .
+          path: pkgs
 
       - name: Configure private cache netrc
         run: |
@@ -146,7 +146,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: armada-snapshot
-          path: .
+          path: pkgs
 
       - name: Free disk space
         run: |
@@ -245,7 +245,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: armada-snapshot
-          path: .
+          path: pkgs
 
       - name: Free disk space
         run: |
@@ -343,7 +343,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: armada-snapshot
-          path: .
+          path: pkgs
 
       - name: Commit to main on full success, or open diagnostic PR on failure
         env:
