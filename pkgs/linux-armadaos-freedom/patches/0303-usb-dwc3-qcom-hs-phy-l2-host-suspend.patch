@@ -24,7 +24,7 @@ diff --git a/drivers/usb/dwc3/dwc3-qcom.c b/drivers/usb/dwc3/dwc3-qcom.c
 index 0073e709222e8a..1c48ecdaf71a27 100644
 --- a/drivers/usb/dwc3/dwc3-qcom.c
 +++ b/drivers/usb/dwc3/dwc3-qcom.c
-@@ -361,16 +361,29 @@ static void dwc3_qcom_enable_interrupts(struct dwc3_qcom *qcom)
+@@ -361,16 +361,28 @@ static void dwc3_qcom_enable_interrupts(struct dwc3_qcom *qcom)
  
  static int dwc3_qcom_suspend(struct dwc3_qcom *qcom, bool wakeup)
  {
@@ -46,8 +46,7 @@ index 0073e709222e8a..1c48ecdaf71a27 100644
 +	 * mode and full-reinit suspend call dwc3_core_exit(), which powers off
 +	 * and exits the PHYs instead.
 +	 */
-+	check_l2 = dwc3_qcom_is_host(qcom) &&
-+		   (wakeup || qcom->dwc.keep_core_for_tunnel) &&
++	check_l2 = dwc3_qcom_is_host(qcom) && wakeup &&
 +		   !(READ_ONCE(qcom->pm_suspended) && qcom->dwc.needs_full_reinit);
 +	if (check_l2) {
 +		for (i = 0; i < qcom->num_ports; i++) {
