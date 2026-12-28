@@ -69,9 +69,9 @@ jobs:
             echo "summary=no-changes" >> "$GITHUB_OUTPUT"
             echo "No ArmadaOS-Freedom upstream changes."
           else
-            echo "has_changes=true" >> "$GITHUB_OUTPUT"
-            summary="$(python3 -c 'import json; a=json.load(open("pkgs/armada-freedom/sources.json")); print(f"freedom={a[\"armadaos-freedom\"][\"rev\"][:8]} armada={a[\"armada\"][\"rev\"][:8]} kernel={a[\"kernel\"][\"version\"]}")')"
+            summary="$(jq -r '"freedom=\(."armadaos-freedom".rev[:8]) armada=\(.armada.rev[:8]) kernel=\(.kernel.version)"' pkgs/armada-freedom/sources.json)"
             echo "summary=${summary}" >> "$GITHUB_OUTPUT"
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
             git diff pkgs/armada-freedom/sources.json pkgs/qcom-mobile/sources.json
           fi
 
@@ -332,7 +332,7 @@ jobs:
       - build-aarch64-linux-armada
       - build-aarch64-linux-qcom
       - build-aarch64-linux-kernel-lto
-    if: always() && needs.prepare.outputs.has_changes == 'true'
+    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.has_changes == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
