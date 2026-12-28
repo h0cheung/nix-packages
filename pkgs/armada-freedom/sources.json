@@ -3,16 +3,16 @@
     "owner": "ArmadaOS-Freedom",
     "repo": "armadaos-freedom",
     "ref": "feat/tb322fc-linux-7.4",
-    "rev": "c673d39e7e160746c838751d75f3312eaa03f61d",
+    "rev": "0a734aab6183550d4ba1153ccb0da439d15f5d8a",
     "date": "2026-12-27",
-    "hash": "sha256-h8X1ikURhx9C2LWY8j4ceXV41p7iJG6j9lm6YatTads="
+    "hash": "sha256-Pfng9h094PZRFFFXLUB8iSKvx4Ur+XJ3tNQZdsnpeXI="
   },
   "armada": {
     "owner": "armada-os",
     "repo": "armada",
-    "rev": "4258fd093544984735d4a701961c747a4ba2d005",
-    "date": "2026-12-26",
-    "hash": "sha256-kfWzFa2uVloR8La63vLPtx90WUZVVkLwEgl+AQyFTdQ="
+    "rev": "eb9ebc32c7b2f2153536c11618650495e490cb9c",
+    "date": "2026-12-28",
+    "hash": "sha256-iDtUxK8xxxqj4tlVYB8QIApGyOxlRIR3S+xtF+SzpbE="
   },
   "umtp-responder": {
     "owner": "viveris",
@@ -110,19 +110,19 @@
     },
     "armada-kernel-patches": {
       "source": "armadaos-freedom",
-      "rev": "c673d39e7e160746c838751d75f3312eaa03f61d",
+      "rev": "0a734aab6183550d4ba1153ccb0da439d15f5d8a",
       "paths": [
         "/packages/kernel/patches/"
       ],
-      "hash": "sha256-6cXrwdn8xmcn8tu1uGTLFy1c6itMzSMSIojpx4SE2so="
+      "hash": "sha256-xJ8/MY5a2GnquRlqGuoUFmgW5iAbTjGqi/A28bnR9WQ="
     },
     "armada-kernel-dts": {
       "source": "armadaos-freedom",
-      "rev": "c673d39e7e160746c838751d75f3312eaa03f61d",
+      "rev": "0a734aab6183550d4ba1153ccb0da439d15f5d8a",
       "paths": [
         "/packages/kernel/dts/"
       ],
-      "hash": "sha256-2YrssngDpmrF/UKEJrvoKgLZuwpBo5eYWoIDWWDKiPo="
+      "hash": "sha256-kqDWypyXDZX20uUe8JYM+x72VgvyOQPGD+hYYdRZACI="
     },
     "armada-kernel-config": {
       "source": "armadaos-freedom",
