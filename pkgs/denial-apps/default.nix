@@ -5,6 +5,7 @@
   stdenvNoCC,
   fetchurl,
   autoPatchelfHook,
+  elfLinkCheckHook,
   zstd,
   alsa-lib,
   at-spi2-atk,
@@ -37,13 +38,14 @@
 }:
 let
   manifest = lib.importJSON ./sources.json;
+  sanitizeName = builtins.replaceStrings [ ":" ] [ "-" ];
   archive =
     name:
     let
       package = manifest.packages.${name};
     in
     fetchurl {
-      name = package.file;
+      name = sanitizeName package.file;
       url = "${manifest.repository}/${package.file}";
       inherit (package) hash;
     };
@@ -62,6 +64,7 @@ stdenvNoCC.mkDerivation {
 
   nativeBuildInputs = [
     autoPatchelfHook
+    elfLinkCheckHook
     zstd
   ];
 

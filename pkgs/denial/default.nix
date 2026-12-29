@@ -1,11 +1,12 @@
-# Repackaged official Denial Debian release (.deb) + pinned Flutter Engine for x86_64-linux and aarch64-linux.
+# Repackaged official Denial Arch Linux release (.pkg.tar.zst) + pinned Flutter Engine for x86_64-linux and aarch64-linux.
 {
   lib,
   stdenv,
   stdenvNoCC,
   fetchurl,
-  dpkg,
+  zstd,
   autoPatchelfHook,
+  elfLinkCheckHook,
   makeWrapper,
   patchelf,
   bash,
@@ -37,10 +38,14 @@ let
     sourcesData.platforms.${stdenvNoCC.hostPlatform.system}
       or (throw "Unsupported system for denial: ${stdenvNoCC.hostPlatform.system}");
 
-  denialDeb = fetchurl {
+  sanitizeName = builtins.replaceStrings [ ":" ] [ "-" ];
+
+  denialPkg = fetchurl {
+    name = sanitizeName platform.denial.file;
     inherit (platform.denial) url hash;
   };
-  engineDeb = fetchurl {
+  enginePkg = fetchurl {
+    name = sanitizeName platform.engine.file;
     inherit (platform.engine) url hash;
   };
 
@@ -64,8 +69,8 @@ stdenvNoCC.mkDerivation {
   inherit version;
 
   srcs = [
-    denialDeb
-    engineDeb
+    denialPkg
+    enginePkg
   ];
   dontUnpack = true;
   dontConfigure = true;
@@ -73,8 +78,9 @@ stdenvNoCC.mkDerivation {
   dontStrip = true;
 
   nativeBuildInputs = [
-    dpkg
+    zstd
     autoPatchelfHook
+    elfLinkCheckHook
     makeWrapper
     patchelf
   ];
@@ -103,8 +109,8 @@ stdenvNoCC.mkDerivation {
     runHook preInstall
 
     mkdir -p unpack "$out"
-    for deb in $srcs; do
-      dpkg-deb -x "$deb" unpack
+    for pkg in $srcs; do
+      zstd -dc "$pkg" | tar -x -C unpack
     done
 
     cp -a unpack/usr/. "$out/"
@@ -202,7 +208,7 @@ stdenvNoCC.mkDerivation {
   };
 
   meta = {
-    description = "Flutter-native Wayland compositor and desktop/mobile shell (repackaged from official Debian release)";
+    description = "Flutter-native Wayland compositor and desktop/mobile shell (repackaged from official Arch repository)";
     homepage = "https://github.com/denialwm/denial";
     license = with lib.licenses; [
       gpl3Plus

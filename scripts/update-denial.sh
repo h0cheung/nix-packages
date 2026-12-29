@@ -1,105 +1,208 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Sync pkgs/denial/sources.json to the latest non-draft GitHub Release of denialwm/denial
-# (including prereleases, since v0.7.x Public Beta releases are marked prerelease=true).
-# Reads official SHA256SUMS from the release and verifies all 6 Debian (.deb) assets
-# (denial, denial-flutter-engine, denial-plugin-manager for amd64 & arm64) before atomically updating.
+# Unified sync script for all Denial ecosystem binary packages from the official
+# Arch pacman repositories at packages.denialwm.org:
+#   - /arch/{x86_64,aarch64}/denial.db      -> pkgs/denial/sources.json
+#                                              + pkgs/denial/upstream-module.nix (from tag v<ver>)
+#   - /phone/aarch64/denial-phone.db        -> pkgs/denial-apps/sources.json (all denial-app-*)
+#                                              + pkgs/phonewave/sources.json (tracked services)
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-SOURCES_FILE="$REPO_DIR/pkgs/denial/sources.json"
 
+DENIAL_SOURCES="$REPO_DIR/pkgs/denial/sources.json"
+UPSTREAM_MODULE="$REPO_DIR/pkgs/denial/upstream-module.nix"
+APPS_SOURCES="$REPO_DIR/pkgs/denial-apps/sources.json"
+PHONEWAVE_SOURCES="$REPO_DIR/pkgs/phonewave/sources.json"
+
+FORCE="${1:-}"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-CURL_AUTH=()
-if [[ -n "${GITHUB_TOKEN:-}" ]]; then
-  CURL_AUTH=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
-fi
+BASE_URL="https://packages.denialwm.org"
 
-echo "[denial-update] Querying latest GitHub Release for denialwm/denial..."
-RELEASES_JSON="$TMP_DIR/releases.json"
-curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 30 \
-  -H "Accept: application/vnd.github+json" \
-  "${CURL_AUTH[@]}" \
-  "https://api.github.com/repos/denialwm/denial/releases?per_page=10" -o "$RELEASES_JSON"
+echo "[denial-sync] Fetching Arch pacman repository databases..."
+curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 60 \
+  "${BASE_URL}/arch/x86_64/denial.db" -o "$TMP_DIR/arch-x86_64.db"
+curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 60 \
+  "${BASE_URL}/arch/aarch64/denial.db" -o "$TMP_DIR/arch-aarch64.db"
+curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 60 \
+  "${BASE_URL}/phone/aarch64/denial-phone.db" -o "$TMP_DIR/phone-aarch64.db"
 
-TAG="$(python3 - "$RELEASES_JSON" << 'PY'
-import json, re, sys
-releases = json.load(open(sys.argv[1], encoding="utf-8"))
-for r in releases:
-    if r.get("draft"):
-        continue
-    tag = r.get("tag_name", "")
-    if re.match(r"^v\d+\.\d+\.\d+$", tag):
-        print(tag)
-        sys.exit(0)
-raise SystemExit("[denial-update] Error: no matching vX.Y.Z release found")
-PY
-)"
-NEW_VERSION="${TAG#v}"
+DENIAL_VER="$(python3 - "$TMP_DIR" "$BASE_URL" "$DENIAL_SOURCES" "$APPS_SOURCES" "$PHONEWAVE_SOURCES" "$FORCE" << 'PY'
+import base64, json, os, sys, tarfile
 
-CURRENT_VERSION=""
-if [[ -f "$SOURCES_FILE" ]]; then
-  CURRENT_VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("version",""))' "$SOURCES_FILE" 2>/dev/null || true)"
-fi
+tmp_dir, base_url, denial_path, apps_path, phonewave_path, force = sys.argv[1:7]
 
-if [[ "$NEW_VERSION" == "$CURRENT_VERSION" && "${1:-}" != "--force" ]]; then
-  echo "[denial-update] Already at latest release: ${NEW_VERSION}"
-  exit 0
-fi
+def parse_db(path: str) -> dict:
+    pkgs = {}
+    with tarfile.open(path, mode="r:*") as tf:
+        for m in tf.getmembers():
+            if not m.name.endswith("/desc"):
+                continue
+            f = tf.extractfile(m)
+            if f is None:
+                continue
+            txt = f.read().decode("utf-8", errors="replace")
+            fields = {}
+            key = None
+            for line in txt.splitlines():
+                if line.startswith("%") and line.endswith("%"):
+                    key = line.strip("%")
+                    fields[key] = []
+                elif key and line.strip():
+                    fields[key].append(line.strip())
+            name = (fields.get("NAME") or [""])[0]
+            if not name:
+                continue
+            filename = (fields.get("FILENAME") or [""])[0]
+            sha256_hex = (fields.get("SHA256SUM") or [""])[0]
+            pkgver = (fields.get("VERSION") or [""])[0]
+            if filename and sha256_hex and pkgver:
+                sri = "sha256-" + base64.b64encode(bytes.fromhex(sha256_hex)).decode("ascii")
+                pkgs[name] = {
+                    "version": pkgver,
+                    "file": filename,
+                    "hash": sri,
+                }
+    return pkgs
 
-echo "[denial-update] Updating denial: ${CURRENT_VERSION:-<none>} -> ${NEW_VERSION}"
-SUMS_FILE="$TMP_DIR/SHA256SUMS"
-curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 30 \
-  "https://github.com/denialwm/denial/releases/download/${TAG}/SHA256SUMS" -o "$SUMS_FILE"
+def strip_pkgrel(pkgver: str) -> str:
+    # Strip optional epoch (e.g. "1:0.7.12-1" -> "0.7.12") and pkgrel
+    v = pkgver.split(":", 1)[-1]
+    return v.rsplit("-", 1)[0]
 
-TMP_OUT="$(mktemp "${SOURCES_FILE}.XXXXXX")"
-trap 'rm -rf "$TMP_DIR" "$TMP_OUT"' EXIT
+def write_if_changed(path: str, data: dict, label: str) -> bool:
+    cur = None
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            cur = json.load(f)
+    if cur == data and force != "--force":
+        print(f"[denial-sync] {label}: already up to date", file=sys.stderr)
+        return False
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, path)
+    print(f"[denial-sync] {label}: updated {path}", file=sys.stderr)
+    return True
 
-python3 - "$NEW_VERSION" "$TAG" "$SUMS_FILE" "$TMP_OUT" << 'PY'
-import base64, json, sys
+# 1. Desktop/compositor Denial packages (x86_64-linux & aarch64-linux)
+db_x86 = parse_db(os.path.join(tmp_dir, "arch-x86_64.db"))
+db_arm = parse_db(os.path.join(tmp_dir, "arch-aarch64.db"))
 
-version, tag, sums_path, out_path = sys.argv[1:5]
-sums = {}
-with open(sums_path, encoding="utf-8") as f:
-    for line in f:
-        parts = line.strip().split()
-        if len(parts) == 2:
-            digest, path = parts
-            name = path.rsplit("/", 1)[-1]
-            sums[name] = digest
-
-def entry(filename: str) -> dict:
-    if filename not in sums:
-        raise SystemExit(f"[denial-update] Missing {filename} in SHA256SUMS")
-    sri = "sha256-" + base64.b64encode(bytes.fromhex(sums[filename])).decode("ascii")
+def desktop_entry(db: dict, repo_sub: str, pkg_name: str) -> dict:
+    if pkg_name not in db:
+        raise SystemExit(f"[denial-sync] Missing {pkg_name} in {repo_sub}")
+    p = db[pkg_name]
     return {
-        "url": f"https://github.com/denialwm/denial/releases/download/{tag}/{filename}",
-        "hash": sri,
+        "file": p["file"],
+        "url": f"{base_url}/{repo_sub}/{p['file']}",
+        "hash": p["hash"],
     }
 
-data = {
-    "version": version,
+ver_x86 = strip_pkgrel(db_x86["denial"]["version"])
+ver_arm = strip_pkgrel(db_arm["denial"]["version"])
+if ver_x86 != ver_arm:
+    raise SystemExit(f"[denial-sync] Version mismatch between x86_64 ({ver_x86}) and aarch64 ({ver_arm})")
+
+denial_data = {
+    "version": ver_x86,
     "platforms": {
         "x86_64-linux": {
-            "denial": entry(f"denial_{version}-1_amd64.deb"),
-            "engine": entry(f"denial-flutter-engine_{version}-1_amd64.deb"),
-            "pluginManager": entry(f"denial-plugin-manager_{version}-1_amd64.deb"),
+            "denial": desktop_entry(db_x86, "arch/x86_64", "denial"),
+            "engine": desktop_entry(db_x86, "arch/x86_64", "denial-flutter-engine"),
+            "pluginManager": desktop_entry(db_x86, "arch/x86_64", "denial-plugin-manager"),
         },
         "aarch64-linux": {
-            "denial": entry(f"denial_{version}-1_arm64.deb"),
-            "engine": entry(f"denial-flutter-engine_{version}-1_arm64.deb"),
-            "pluginManager": entry(f"denial-plugin-manager_{version}-1_arm64.deb"),
+            "denial": desktop_entry(db_arm, "arch/aarch64", "denial"),
+            "engine": desktop_entry(db_arm, "arch/aarch64", "denial-flutter-engine"),
+            "pluginManager": desktop_entry(db_arm, "arch/aarch64", "denial-plugin-manager"),
         },
     },
 }
+write_if_changed(denial_path, denial_data, f"denial ({ver_x86})")
 
-with open(out_path, "w", encoding="utf-8") as f:
-    json.dump(data, f, indent=2)
-    f.write("\n")
+# 2. Denial Mobile apps (all denial-app-* dynamically from denial-phone.db)
+db_phone = parse_db(os.path.join(tmp_dir, "phone-aarch64.db"))
+phone_repo = f"{base_url}/phone/aarch64"
+
+# Exclude Arch-specific apps (denial-app-packages is a libalpm/pacman GUI not applicable on NixOS).
+excluded_apps = {
+    "denial-app-packages",
+}
+
+apps_pkgs = {}
+app_versions = set()
+for name, p in sorted(db_phone.items()):
+    if name.startswith("denial-app-") and name not in excluded_apps:
+        app_versions.add(strip_pkgrel(p["version"]))
+        apps_pkgs[name] = {
+            "file": p["file"],
+            "hash": p["hash"],
+        }
+if not apps_pkgs:
+    raise SystemExit("[denial-sync] No denial-app-* packages found in denial-phone.db")
+apps_ver = sorted(app_versions)[-1]
+apps_data = {
+    "repository": phone_repo,
+    "version": apps_ver,
+    "packages": apps_pkgs,
+}
+write_if_changed(apps_path, apps_data, f"denial-apps ({apps_ver}, {len(apps_pkgs)} apps)")
+
+# 3. Phonewave services (per-package independent version & hash from denial-phone.db)
+tracked_phonewave = [
+    "phonewave-gatekeeper",
+    "hapticd",
+    "steinerd",
+    "battery-stats",
+    "screen-record",
+    "weatherd",
+    "phonewave-pushd",
+    "braun",
+    "aleph2",
+]
+pw_pkgs = {}
+for name in tracked_phonewave:
+    if name not in db_phone:
+        raise SystemExit(f"[denial-sync] Missing {name} in denial-phone.db")
+    p = db_phone[name]
+    pw_pkgs[name] = {
+        "version": strip_pkgrel(p["version"]),
+        "file": p["file"],
+        "hash": p["hash"],
+    }
+phonewave_data = {
+    "repository": phone_repo,
+    "packages": pw_pkgs,
+}
+write_if_changed(phonewave_path, phonewave_data, f"phonewave ({len(pw_pkgs)} services)")
+
+print(ver_x86)
 PY
+)"
 
-mv "$TMP_OUT" "$SOURCES_FILE"
-echo "[denial-update] Wrote ${SOURCES_FILE} (${NEW_VERSION})"
+# 4. Sync upstream nix/module.nix for tag v${DENIAL_VER}
+TAG="v${DENIAL_VER}"
+MODULE_TMP="$TMP_DIR/upstream-module.nix"
+echo "[denial-sync] Syncing upstream nix/module.nix for ${TAG}..."
+git clone --quiet --depth=1 --branch "${TAG}" --filter=blob:none --sparse \
+  https://github.com/denialwm/denial.git "$TMP_DIR/denial-repo"
+git -C "$TMP_DIR/denial-repo" sparse-checkout set nix
+cp "$TMP_DIR/denial-repo/nix/module.nix" "$MODULE_TMP"
+
+if [[ ! -s "$MODULE_TMP" ]]; then
+  echo "[denial-sync] Error: empty nix/module.nix for ${TAG}" >&2
+  exit 1
+fi
+
+if [[ ! -f "$UPSTREAM_MODULE" ]] || ! cmp -s "$MODULE_TMP" "$UPSTREAM_MODULE"; then
+  cp "$MODULE_TMP" "${UPSTREAM_MODULE}.tmp"
+  mv "${UPSTREAM_MODULE}.tmp" "$UPSTREAM_MODULE"
+  echo "[denial-sync] upstream-module.nix: updated (${TAG})" >&2
+else
+  echo "[denial-sync] upstream-module.nix: already up to date (${TAG})" >&2
+fi

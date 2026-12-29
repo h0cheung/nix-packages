@@ -1,9 +1,50 @@
 {
-  "phonewave": {
-    "owner": "denialwm",
-    "repo": "phonewave",
-    "rev": "193ee39f06824a42d1d6d6044ff46532d12c5fe4",
-    "date": "2026-12-25",
-    "hash": "sha256-oU8V1VA6mcC5OL3+Mq73hGSSHirtOEZhl/IE4bTv+Ec="
+  "repository": "https://packages.denialwm.org/phone/aarch64",
+  "packages": {
+    "phonewave-gatekeeper": {
+      "version": "2026.11.13.r2",
+      "file": "phonewave-gatekeeper-2026.11.13.r2-1-aarch64.pkg.tar.zst",
+      "hash": "sha256-V0mY70hXKuUfXpP3jumVQ3EfOM3Ip0bDSffNVL5GYzk="
+    },
+    "hapticd": {
+      "version": "2026.12.28.r8",
+      "file": "hapticd-2026.12.28.r8-1-aarch64.pkg.tar.zst",
+      "hash": "sha256-f12bj25ONiZOMwt3dMTRbia4iGY7Zi8MA5KXRn+4DJg="
+    },
+    "steinerd": {
+      "version": "2026.12.26.r29",
+      "file": "steinerd-2026.12.26.r29-1-aarch64.pkg.tar.zst",
+      "hash": "sha256-R5RqwkK44oYduZLRTmWDSRCOwKaZQRJ/rIKNjfrKnak="
+    },
+    "battery-stats": {
+      "version": "2026.11.04.r2",
+      "file": "battery-stats-2026.11.04.r2-1-aarch64.pkg.tar.zst",
+      "hash": "sha256-DroybZi0NPOuGLVMMYGmYhkXYLi1N6q69G6LNQnHPtc="
+    },
+    "screen-record": {
+      "version": "2026.12.22.r6",
+      "file": "screen-record-2026.12.22.r6-1-aarch64.pkg.tar.zst",
+      "hash": "sha256-M+e7UhDp1JCkgvpRPL3mgd8IqFqcqsV6Qj5IFJmOJts="
+    },
+    "weatherd": {
+      "version": "2026.12.10.r1",
+      "file": "weatherd-2026.12.10.r1-1-aarch64.pkg.tar.zst",
+      "hash": "sha256-JcOiOfISky7Ru39vVmHWs7S+0kCmoqfv7lcSwTQPv+Y="
+    },
+    "phonewave-pushd": {
+      "version": "2026.12.19.r2",
+      "file": "phonewave-pushd-2026.12.19.r2-1-aarch64.pkg.tar.zst",
+      "hash": "sha256-AjH/qd0q7OEsCVBZc5F3I7MtXKeAorKgFMCeUGF6tTA="
+    },
+    "braun": {
+      "version": "2026.12.28.r36",
+      "file": "braun-2026.12.28.r36-1-aarch64.pkg.tar.zst",
+      "hash": "sha256-fo50ZqSToBqbOnjuTlxWMr2Nnxxw9T6NYP7XBePDwB4="
+    },
+    "aleph2": {
+      "version": "2026.12.17.r4",
+      "file": "aleph2-2026.12.17.r4-1-aarch64.pkg.tar.zst",
+      "hash": "sha256-X0SXYgNXhBm3tGmkB+43ekhfNWd+M71F7SSMalvoG7I="
+    }
   }
 }

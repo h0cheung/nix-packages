@@ -1,0 +1,87 @@
+name: Daily Sync & CI
+
+on:
+  schedule:
+    # Daily at 04:23 UTC (12:23 Asia/Shanghai): sync flake.lock & build all first,
+    # then sync ArmadaOS-Freedom and Denial Ecosystem in parallel (non-blocking).
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+    inputs:
+      run_core:
+        description: "Run 1. Sync flake.lock & Build All Packages"
+        type: boolean
+        default: true
+      run_armada:
+        description: "Run 2a. Sync ArmadaOS-Freedom Upstream"
+        type: boolean
+        default: true
+      run_denial:
+        description: "Run 2b. Sync Denial Ecosystem Upstream"
+        type: boolean
+        default: true
+      force_armada:
+        description: "Force re-prefetch ArmadaOS-Freedom even if commits match"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "AGENTS.md"
+      - "CLAUDE.md"
+      - ".editorconfig"
+      - ".github/copilot-instructions.md"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "AGENTS.md"
+      - "CLAUDE.md"
+      - ".editorconfig"
+      - ".github/copilot-instructions.md"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  # Serialize all main/schedule/manual runs under one group; isolate PR runs per PR.
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.ref) || 'daily-sync' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # ── PR / push mode: build & cache all packages in parallel (no upstream updates or commits) ──
+  ci-build:
+    name: CI · Build & Cache All
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    uses: ./.github/workflows/build-and-cache.yml
+    with:
+      update_inputs: false
+    secrets: inherit
+
+  # ── Schedule / manual mode: Stage 1 updates flake.lock & caches all; Stage 2a/2b sync upstreams in parallel ──
+  sync-core:
+    name: 1. Sync flake.lock & Build All
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_core)
+    uses: ./.github/workflows/build-and-cache.yml
+    with:
+      update_inputs: true
+    secrets: inherit
+
+  sync-armada:
+    name: 2a. Sync ArmadaOS-Freedom
+    needs: [sync-core]
+    if: always() && !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_armada))
+    uses: ./.github/workflows/update-armada-freedom.yml
+    with:
+      force: ${{ inputs.force_armada || false }}
+    secrets: inherit
+
+  sync-denial:
+    name: 2b. Sync Denial Ecosystem
+    needs: [sync-core]
+    if: always() && !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_denial))
+    uses: ./.github/workflows/update-denial.yml
+    secrets: inherit

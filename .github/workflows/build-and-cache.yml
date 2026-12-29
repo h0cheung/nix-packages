@@ -1,40 +1,25 @@
-name: Daily Build & Cache
+name: Build & Cache (All Packages)
 
 on:
-  schedule:
-    # Daily at 04:23 UTC (12:23 Asia/Shanghai): off-peak global trough & off :00/:30 cron spikes
-    - cron: "23 4 * * *"
+  workflow_call:
+    inputs:
+      update_inputs:
+        description: "Update flake inputs (nixpkgs, kait2en, bun, paseo-src, etc.) before building"
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       update_inputs:
         description: "Update flake inputs (nixpkgs, kait2en, nix-cachyos-kernel, bun, paseo-src) before building"
         type: boolean
         default: true
-  push:
-    branches: [main]
-    paths-ignore:
-      - "README.md"
-      - "AGENTS.md"
-      - "CLAUDE.md"
-      - ".editorconfig"
-      - ".github/copilot-instructions.md"
-      - ".github/PULL_REQUEST_TEMPLATE.md"
-  pull_request:
-    branches: [main]
-    paths-ignore:
-      - "README.md"
-      - "AGENTS.md"
-      - "CLAUDE.md"
-      - ".editorconfig"
-      - ".github/copilot-instructions.md"
-      - ".github/PULL_REQUEST_TEMPLATE.md"
 
 permissions:
   contents: write
 
 concurrency:
   group: build-and-cache-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   NIX_CACHE_URL: "https://nix.h0cheung.de"
@@ -48,6 +33,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       should_update: ${{ steps.mode.outputs.should_update }}
+      darwin_needed: ${{ steps.darwin-cache.outputs.darwin_needed }}
     steps:
       - uses: actions/checkout@v4
 
@@ -55,7 +41,7 @@ jobs:
         id: mode
         run: |
           if [[ "${{ github.event_name }}" == "schedule" ]] || \
-             [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.update_inputs }}" == "true" ]]; then
+             [[ "${{ inputs.update_inputs }}" == "true" ]]; then
             echo "should_update=true" >> "$GITHUB_OUTPUT"
           else
             echo "should_update=false" >> "$GITHUB_OUTPUT"
@@ -87,9 +73,24 @@ jobs:
           ./scripts/update-bun.sh
           ./scripts/update-paseo-bun.sh
           ./scripts/update-mac-tahoe.sh
-          bash ./scripts/update-denial.sh
           ./scripts/update-gemini-desktop.sh
           ./scripts/update-msime.sh
+
+      - name: Check if aarch64-darwin paseo-bun is already cached
+        id: darwin-cache
+        run: |
+          set -euo pipefail
+          out="$(nix eval --raw .#packages.aarch64-darwin.paseo-bun.outPath)"
+          hash="${out#/nix/store/}"
+          hash="${hash:0:32}"
+          http_code="$(curl -sS -o /dev/null -w '%{http_code}' -I --netrc-file /etc/nix-cache.netrc "${NIX_CACHE_URL}/${hash}.narinfo" || echo "000")"
+          if [[ "$http_code" == "200" ]]; then
+            echo "darwin_needed=false" >> "$GITHUB_OUTPUT"
+            echo "[prepare] aarch64-darwin paseo-bun (${hash}) already cached => skip macos-26 runner"
+          else
+            echo "darwin_needed=true" >> "$GITHUB_OUTPUT"
+            echo "[prepare] aarch64-darwin paseo-bun (${hash}) not cached (HTTP ${http_code}) => schedule macos-26 runner"
+          fi
 
       - name: Upload locked snapshot for all platform builders
         uses: actions/upload-artifact@v4
@@ -100,7 +101,6 @@ jobs:
             flake.lock
             pkgs/bun/sources.json
             pkgs/paseo-bun/npm-deps.hash
-            pkgs/denial/sources.json
             pkgs/gemini-desktop/sources.json
             pkgs/msime/cargo-git-hashes.json
             pkgs/msime/pnpm-deps.hash
@@ -564,14 +564,7 @@ jobs:
           NIX_CACHE_TAG: ${{ github.run_id }}
         run: |
           set -euo pipefail
-          ./scripts/ci-build-and-push.sh "phonewave-gatekeeper-aarch64-linux" "phonewave-gatekeeper"
-          ./scripts/ci-build-and-push.sh "hapticd-aarch64-linux" "hapticd"
-          ./scripts/ci-build-and-push.sh "steinerd-aarch64-linux" "steinerd"
-          ./scripts/ci-build-and-push.sh "battery-stats-aarch64-linux" "battery-stats"
-          ./scripts/ci-build-and-push.sh "screen-record-aarch64-linux" "screen-record"
-          ./scripts/ci-build-and-push.sh "weatherd-aarch64-linux" "weatherd"
-          ./scripts/ci-build-and-push.sh "phonewave-pushd-aarch64-linux" "phonewave-pushd"
-          ./scripts/ci-build-and-push.sh "aleph2-aarch64-linux" "aleph2"
+          ./scripts/ci-build-and-push.sh "phonewave-aarch64-linux" "phonewave"
           ./scripts/ci-build-and-push.sh "droidloom-aarch64-linux" "droidloom"
           ./scripts/ci-build-and-push.sh "droidloom-gapps-aarch64-linux" "droidloom-gapps"
 
@@ -673,6 +666,7 @@ jobs:
   build-aarch64-darwin:
     name: Build aarch64-darwin
     needs: [prepare]
+    if: needs.prepare.outputs.darwin_needed == 'true'
     runs-on: macos-26
     timeout-minutes: 120
     steps:
@@ -723,7 +717,22 @@ jobs:
       - build-aarch64-linux-denial-mobile
       - build-aarch64-linux-kernel-lto
       - build-aarch64-darwin
-    if: needs.prepare.outputs.should_update == 'true' && github.ref == 'refs/heads/main'
+    if: >-
+      always()
+      && !cancelled()
+      && needs.prepare.result == 'success'
+      && needs.prepare.outputs.should_update == 'true'
+      && github.ref == 'refs/heads/main'
+      && needs.build-x86_64-linux-kernel.result == 'success'
+      && needs.build-x86_64-linux-apps.result == 'success'
+      && needs.build-x86_64-linux-paseo-bun.result == 'success'
+      && needs.build-x86_64-linux-msime.result == 'success'
+      && needs.build-aarch64-linux.result == 'success'
+      && needs.build-aarch64-linux-msime.result == 'success'
+      && needs.build-aarch64-linux-qcom.result == 'success'
+      && needs.build-aarch64-linux-denial-mobile.result == 'success'
+      && needs.build-aarch64-linux-kernel-lto.result == 'success'
+      && (needs.build-aarch64-darwin.result == 'success' || needs.build-aarch64-darwin.result == 'skipped')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -740,10 +749,11 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git diff --quiet flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/denial/sources.json pkgs/gemini-desktop/sources.json pkgs/msime/cargo-git-hashes.json pkgs/msime/pnpm-deps.hash; then
+          if git diff --quiet flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/gemini-desktop/sources.json pkgs/msime/cargo-git-hashes.json pkgs/msime/pnpm-deps.hash; then
             echo "No lock or source manifest changes to commit."
             exit 0
           fi
-          git add flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/denial/sources.json pkgs/gemini-desktop/sources.json pkgs/msime/cargo-git-hashes.json pkgs/msime/pnpm-deps.hash
+          git add flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/gemini-desktop/sources.json pkgs/msime/cargo-git-hashes.json pkgs/msime/pnpm-deps.hash
           git commit -m "chore: update flake.lock ($(date -u +%Y-%m-%d)) [skip ci]"
+          git pull --rebase origin main
           git push origin HEAD:main

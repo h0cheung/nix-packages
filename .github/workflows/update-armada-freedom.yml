@@ -1,10 +1,12 @@
 name: Sync ArmadaOS-Freedom Upstream
 
 on:
-  schedule:
-    # Daily at 04:47 UTC (12:47 Asia/Shanghai), decoupled from Daily Build & Cache
-    # so upstream kernel/patch breakage never blocks nixpkgs/app lock updates.
-    - cron: "47 4 * * *"
+  workflow_call:
+    inputs:
+      force:
+        description: "Force re-prefetch even if commits match"
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       force:
@@ -34,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.event_name == 'pull_request' && '' || 'main' }}
 
       - name: Configure private cache netrc
         run: |
@@ -94,9 +96,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.event_name == 'pull_request' && '' || 'main' }}
 
       - name: Restore Armada snapshot
+        if: needs.prepare.outputs.has_changes == 'true'
         uses: actions/download-artifact@v4
         with:
           name: armada-snapshot
@@ -140,9 +143,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.event_name == 'pull_request' && '' || 'main' }}
 
       - name: Restore Armada snapshot
+        if: needs.prepare.outputs.has_changes == 'true'
         uses: actions/download-artifact@v4
         with:
           name: armada-snapshot
@@ -198,14 +202,24 @@ jobs:
           NIX_CACHE_TAG: ${{ github.run_id }}
         run: |
           set -euo pipefail
+          ./scripts/ci-build-and-push.sh "fastrpc-qcom-mobile-aarch64-linux" "fastrpc-qcom-mobile"
           ./scripts/ci-build-and-push.sh "hexagonrpc-qcom-mobile-aarch64-linux" "hexagonrpc-qcom-mobile"
           ./scripts/ci-build-and-push.sh "libssc-qcom-mobile-aarch64-linux" "libssc-qcom-mobile"
           ./scripts/ci-build-and-push.sh "iio-sensor-proxy-qcom-mobile-aarch64-linux" "iio-sensor-proxy-qcom-mobile"
+          ./scripts/ci-build-and-push.sh "libva-v4l2-iris-qcom-mobile-aarch64-linux" "libva-v4l2-iris-qcom-mobile"
+          ./scripts/ci-build-and-push.sh "thermald-qcom-mobile-aarch64-linux" "thermald-qcom-mobile"
+          ./scripts/ci-build-and-push.sh "charge-control-qcom-mobile-aarch64-linux" "charge-control-qcom-mobile"
+          ./scripts/ci-build-and-push.sh "tb322fc-thermal-aarch64-linux" "tb322fc-thermal"
           ./scripts/ci-build-and-push.sh "tb322fc-sensors-aarch64-linux" "tb322fc-sensors"
+          ./scripts/ci-build-and-push.sh "plymouth-qcom-mobile-aarch64-linux" "plymouth-qcom-mobile"
+          ./scripts/ci-build-and-push.sh "tb322fc-plymouth-aarch64-linux" "tb322fc-plymouth"
+          ./scripts/ci-build-and-push.sh "tb322fc-cdsp-aarch64-linux" "tb322fc-cdsp"
+          ./scripts/ci-build-and-push.sh "tb322fc-audio-ucm-aarch64-linux" "tb322fc-audio-ucm"
           ./scripts/ci-build-and-push.sh "tb322fc-firmware-aarch64-linux" "tb322fc-firmware"
           ./scripts/ci-build-and-push.sh "kshim-armadaos-freedom-aarch64-linux" "kshim-armadaos-freedom"
           ./scripts/ci-build-and-push.sh "wpa_supplicant-qcom-mobile-aarch64-linux" "wpa_supplicant-qcom-mobile"
           ./scripts/ci-build-and-push.sh "networkmanager-qcom-mobile-aarch64-linux" "networkmanager-qcom-mobile"
+          ./scripts/ci-build-and-push.sh "libcamera-qcom-mobile-aarch64-linux" "libcamera-qcom-mobile"
           ./scripts/ci-build-and-push.sh "mesa-qcom-mobile-aarch64-linux" "mesa-qcom-mobile"
 
       - name: Normalize ccache permissions and check whether cache updated
@@ -231,7 +245,7 @@ jobs:
           key: ${{ steps.mesa-cache.outputs.cache-primary-key }}
 
   build-aarch64-linux-kernel-lto:
-    name: Verify aarch64-linux (ArmadaOS-Freedom Kernel LLVM ThinLTO)
+    name: Verify aarch64-linux (Kernel LLVM ThinLTO)
     needs: [prepare]
     if: needs.prepare.outputs.has_changes == 'true'
     runs-on: ubuntu-24.04-arm
@@ -239,9 +253,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.event_name == 'pull_request' && '' || 'main' }}
 
       - name: Restore Armada snapshot
+        if: needs.prepare.outputs.has_changes == 'true'
         uses: actions/download-artifact@v4
         with:
           name: armada-snapshot
@@ -334,7 +349,7 @@ jobs:
       - build-aarch64-linux-armada
       - build-aarch64-linux-qcom
       - build-aarch64-linux-kernel-lto
-    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.has_changes == 'true'
+    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.has_changes == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -367,6 +382,7 @@ jobs:
           if [[ "$RES_ARMADA" == "success" && "$RES_QCOM" == "success" && "$RES_LTO" == "success" ]]; then
             git add pkgs/armada-freedom/sources.json pkgs/qcom-mobile/sources.json
             git commit -m "chore(armada-freedom): sync upstream (${SUMMARY}) [skip ci]"
+            git pull --rebase origin main
             git push origin HEAD:main
             # Close any stale failure PR if one was left open from an earlier run
             existing_pr="$(gh pr list --head chore/update-armada-freedom --state open --json number --jq '.[0].number // empty')"
