@@ -1,0 +1,111 @@
+From e55df8b8e7e20b81b0557618dcf9d68e0d3fb825 Mon Sep 17 00:00:00 2001
+From: Pol Hernandez <kaulfield@protonmail.com>
+Date: Sun, 29 Nov 2026 01:51:50 +0100
+Subject: [PATCH] drm/msm/adreno: limit the CPU wakeup latency while the GPU is
+ powered
+
+The GPU's interrupts and fence waits are delayed by every CPU idle
+state the CPUs enter while it works. On the A610 SoCs the cluster
+power collapse takes 1.6 to 2.1 ms to wake from, a tenth of a frame.
+
+Let a GPU list a CPU latency limit and hold it from runtime resume to
+runtime suspend, as the downstream driver does with
+qcom,pm-qos-active-latency. The A610 takes the downstream value of
+SM6115 and SM6225, 422 us, which keeps the CPUs out of the deep
+cluster states only while the GPU is powered.
+---
+ drivers/gpu/drm/msm/adreno/a6xx_catalog.c  |  5 +++++
+ drivers/gpu/drm/msm/adreno/adreno_device.c | 12 +++++++++++-
+ drivers/gpu/drm/msm/adreno/adreno_gpu.h    | 10 ++++++++++
+ 3 files changed, 26 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/msm/adreno/a6xx_catalog.c b/drivers/gpu/drm/msm/adreno/a6xx_catalog.c
+index 4c2c5e67894f2f..6baa2a3bb62876 100644
+--- a/drivers/gpu/drm/msm/adreno/a6xx_catalog.c
++++ b/drivers/gpu/drm/msm/adreno/a6xx_catalog.c
+@@ -689,6 +689,11 @@ static const struct adreno_info a6xx_gpus[] = {
+ 		.gmem = (SZ_128K + SZ_4K),
+ 		.quirks = ADRENO_QUIRK_4GB_VA,
+ 		.inactive_period = DRM_MSM_INACTIVE_PERIOD,
++		/*
++		 * The downstream qcom,pm-qos-active-latency of bengal and
++		 * khaje: the CPUs' cluster power collapse wakes in 1.6-2.1 ms.
++		 */
++		.cpu_latency_us = 422,
+ 		.funcs = &a6xx_gmuwrapper_funcs,
+ 		.zapfw = "a610_zap.mdt",
+ 		.a6xx = &(const struct a6xx_info) {
+diff --git a/drivers/gpu/drm/msm/adreno/adreno_device.c b/drivers/gpu/drm/msm/adreno/adreno_device.c
+index 3c6a9437dd64b5..64e7d3bc2156df 100644
+--- a/drivers/gpu/drm/msm/adreno/adreno_device.c
++++ b/drivers/gpu/drm/msm/adreno/adreno_device.c
+@@ -317,15 +317,22 @@ MODULE_DEVICE_TABLE(of, dt_match);
+ static int adreno_runtime_resume(struct device *dev)
+ {
+ 	struct msm_gpu *gpu = dev_to_gpu(dev);
++	struct adreno_gpu *adreno_gpu = to_adreno_gpu(gpu);
+ 	int ret = gpu->funcs->pm_resume(gpu);
+ 	if (!ret)
+ 		ret = msm_perfcntr_resume(gpu);
++	if (!ret && adreno_gpu->info->cpu_latency_us &&
++	    !cpu_latency_qos_request_active(&adreno_gpu->cpu_latency_req))
++		cpu_latency_qos_add_request(&adreno_gpu->cpu_latency_req,
++					    adreno_gpu->info->cpu_latency_us);
+ 	return ret;
+ }
+ 
+ static int adreno_runtime_suspend(struct device *dev)
+ {
+ 	struct msm_gpu *gpu = dev_to_gpu(dev);
++	struct adreno_gpu *adreno_gpu = to_adreno_gpu(gpu);
++	int ret;
+ 
+ 	/*
+ 	 * We should be holding a runpm ref, which will prevent
+@@ -336,7 +343,10 @@ static int adreno_runtime_suspend(struct device *dev)
+ 
+ 	msm_perfcntr_suspend(gpu);
+ 
+-	return gpu->funcs->pm_suspend(gpu);
++	ret = gpu->funcs->pm_suspend(gpu);
++	if (!ret && cpu_latency_qos_request_active(&adreno_gpu->cpu_latency_req))
++		cpu_latency_qos_remove_request(&adreno_gpu->cpu_latency_req);
++	return ret;
+ }
+ 
+ static void suspend_scheduler(struct msm_gpu *gpu)
+diff --git a/drivers/gpu/drm/msm/adreno/adreno_gpu.h b/drivers/gpu/drm/msm/adreno/adreno_gpu.h
+index 6e9202ae4379ed..c862225f8fabb6 100644
+--- a/drivers/gpu/drm/msm/adreno/adreno_gpu.h
++++ b/drivers/gpu/drm/msm/adreno/adreno_gpu.h
+@@ -11,6 +11,7 @@
+ 
+ #include <linux/firmware.h>
+ #include <linux/iopoll.h>
++#include <linux/pm_qos.h>
+ 
+ #include <linux/soc/qcom/ubwc.h>
+ 
+@@ -118,6 +119,13 @@ struct adreno_info {
+ 	const struct adreno_gpu_funcs *funcs;
+ 	const char *zapfw;
+ 	u32 inactive_period;
++	/**
++	 * @cpu_latency_us: Optional CPU wakeup latency limit, in
++	 * microseconds, held while the GPU is powered, so the CPUs stay out
++	 * of the idle states that would delay GPU interrupts and fence
++	 * waits. 0: none.
++	 */
++	u32 cpu_latency_us;
+ 	union {
+ 		const struct a6xx_info *a6xx;
+ 	};
+@@ -203,6 +211,8 @@ static const struct adreno_reglist_pipe_list name = {		\
+ struct adreno_gpu {
+ 	struct msm_gpu base;
+ 	const struct adreno_info *info;
++	/* Held while powered, for info->cpu_latency_us */
++	struct pm_qos_request cpu_latency_req;
+ 	uint32_t chip_id;
+ 	/* GMEM size available to userspace, see a8xx_gpu_get_slice_info(): */
+ 	uint32_t gmem;

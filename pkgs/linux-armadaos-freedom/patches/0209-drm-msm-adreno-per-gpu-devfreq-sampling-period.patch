@@ -1,0 +1,140 @@
+From ee5bc6e08987b8c48fb2b2fab1c3e3526df58c46 Mon Sep 17 00:00:00 2001
+From: Pol Hernandez <kaulfield@protonmail.com>
+Date: Thu, 3 Dec 2026 22:38:50 +0100
+Subject: [PATCH] drm/msm/adreno: let a GPU set its devfreq sampling period
+
+msm samples GPU busyness every 50 ms and raises the clock above 50% busy.
+On the A610 the clock sits at 320-600 MHz between bursts, so the first
+frames of an animation that starts from idle render at a third of the
+clock: on the Moto G42, GNOME Mobile stutters at the start of every
+gesture although neither the GPU (overview: 67% busy at ~1 GHz) nor the
+shell's main thread (at most 64% of a core) saturates over a second.
+The downstream driver (KGSL, msm-adreno-tz) samples every 10 ms.
+
+Let a GPU list its sampling period, passed like nr_rings through
+msm_gpu_config, and give the A610 the downstream 10 ms. Other GPUs keep
+50 ms. On the Moto G42 with postmarketOS, writing 10 to the devfreq
+polling_interval by hand made GNOME Mobile feel smoother.
+
+Since commit 332bf00dd454 ("drm/msm/gpu: aim the GPU at 75-80% busy and
+cap its rises") the governor counts its downward probes in windows: at
+10 ms the A610 tries the OPP below after 40 ms of calm instead of 200 ms,
+and backs off to at most 640 ms instead of 3.2 s.
+---
+ drivers/gpu/drm/msm/adreno/a6xx_catalog.c | 5 +++++
+ drivers/gpu/drm/msm/adreno/adreno_gpu.c   | 2 ++
+ drivers/gpu/drm/msm/adreno/adreno_gpu.h   | 7 +++++++
+ drivers/gpu/drm/msm/msm_gpu.c             | 3 +++
+ drivers/gpu/drm/msm/msm_gpu.h             | 5 +++++
+ drivers/gpu/drm/msm/msm_gpu_devfreq.c     | 5 ++++-
+ 6 files changed, 26 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/msm/adreno/a6xx_catalog.c b/drivers/gpu/drm/msm/adreno/a6xx_catalog.c
+index 6baa2a3bb62876..6924af587bd640 100644
+--- a/drivers/gpu/drm/msm/adreno/a6xx_catalog.c
++++ b/drivers/gpu/drm/msm/adreno/a6xx_catalog.c
+@@ -694,6 +694,11 @@ static const struct adreno_info a6xx_gpus[] = {
+ 		 * khaje: the CPUs' cluster power collapse wakes in 1.6-2.1 ms.
+ 		 */
+ 		.cpu_latency_us = 422,
++		/*
++		 * The downstream driver samples every 10 ms. At 50 ms the
++		 * clock stays low for the first frames of an animation.
++		 */
++		.devfreq_polling_ms = 10,
+ 		.funcs = &a6xx_gmuwrapper_funcs,
+ 		.zapfw = "a610_zap.mdt",
+ 		.a6xx = &(const struct a6xx_info) {
+diff --git a/drivers/gpu/drm/msm/adreno/adreno_gpu.c b/drivers/gpu/drm/msm/adreno/adreno_gpu.c
+index 2e1f53842b270e..f5f99ada30ba01 100644
+--- a/drivers/gpu/drm/msm/adreno/adreno_gpu.c
++++ b/drivers/gpu/drm/msm/adreno/adreno_gpu.c
+@@ -1254,6 +1254,8 @@ int adreno_gpu_init(struct drm_device *drm, struct platform_device *pdev,
+ 
+ 	adreno_gpu_config.nr_rings = nr_rings;
+ 
++	adreno_gpu_config.devfreq_polling_ms = config->info->devfreq_polling_ms;
++
+ 	ret = adreno_get_pwrlevels(dev, gpu);
+ 	if (ret)
+ 		return ret;
+diff --git a/drivers/gpu/drm/msm/adreno/adreno_gpu.h b/drivers/gpu/drm/msm/adreno/adreno_gpu.h
+index c862225f8fabb6..a365b95096382a 100644
+--- a/drivers/gpu/drm/msm/adreno/adreno_gpu.h
++++ b/drivers/gpu/drm/msm/adreno/adreno_gpu.h
+@@ -126,6 +126,13 @@ struct adreno_info {
+ 	 * waits. 0: none.
+ 	 */
+ 	u32 cpu_latency_us;
++	/**
++	 * @devfreq_polling_ms: Optional sampling period of the frequency
++	 * governor, in milliseconds. A shorter one raises the clock within
++	 * the first frames of a burst of work, such as an animation that
++	 * starts from idle. 0: the msm default.
++	 */
++	u32 devfreq_polling_ms;
+ 	union {
+ 		const struct a6xx_info *a6xx;
+ 	};
+diff --git a/drivers/gpu/drm/msm/msm_gpu.c b/drivers/gpu/drm/msm/msm_gpu.c
+index 369d008d50ef58..2aeb8849ce7992 100644
+--- a/drivers/gpu/drm/msm/msm_gpu.c
++++ b/drivers/gpu/drm/msm/msm_gpu.c
+@@ -1002,6 +1002,9 @@ int msm_gpu_init(struct drm_device *drm, struct platform_device *pdev,
+ 
+ 	platform_set_drvdata(pdev, &gpu->adreno_smmu);
+ 
++	/* Read by msm_devfreq_init() once the GMU is up too */
++	gpu->devfreq.polling_ms = config->devfreq_polling_ms;
++
+ 	gpu->vm = gpu->funcs->create_vm(gpu, pdev);
+ 	if (IS_ERR(gpu->vm)) {
+ 		ret = PTR_ERR(gpu->vm);
+diff --git a/drivers/gpu/drm/msm/msm_gpu.h b/drivers/gpu/drm/msm/msm_gpu.h
+index 89a51a75f32cb6..d982add53e0585 100644
+--- a/drivers/gpu/drm/msm/msm_gpu.h
++++ b/drivers/gpu/drm/msm/msm_gpu.h
+@@ -31,6 +31,8 @@ struct msm_perfcntr_stream;
+ struct msm_gpu_config {
+ 	const char *ioname;
+ 	unsigned int nr_rings;
++	/** @devfreq_polling_ms: the governor's sampling period, 0: default */
++	unsigned int devfreq_polling_ms;
+ };
+ 
+ /* So far, with hardware that I've seen to date, we can have:
+@@ -178,6 +180,9 @@ struct msm_gpu_devfreq {
+ 	unsigned int probe_wait;
+ 	/** @probe_age: windows since that step down, 0 when none is pending */
+ 	unsigned int probe_age;
++
++	/** @polling_ms: the governor's sampling period, 0: default */
++	unsigned int polling_ms;
+ };
+ 
+ struct msm_gpu {
+diff --git a/drivers/gpu/drm/msm/msm_gpu_devfreq.c b/drivers/gpu/drm/msm/msm_gpu_devfreq.c
+index 347cf03c429dc3..0bf57be19e9e08 100644
+--- a/drivers/gpu/drm/msm/msm_gpu_devfreq.c
++++ b/drivers/gpu/drm/msm/msm_gpu_devfreq.c
+@@ -247,9 +247,11 @@ static int msm_devfreq_get_cur_freq(struct device *dev, unsigned long *freq)
+ 	return 0;
+ }
+ 
++#define MSM_DEVFREQ_POLLING_MS 50
++
+ static struct devfreq_dev_profile msm_devfreq_profile = {
+ 	.timer = DEVFREQ_TIMER_DELAYED,
+-	.polling_ms = 50,
++	.polling_ms = MSM_DEVFREQ_POLLING_MS,
+ 	.target = msm_devfreq_governor_target,
+ 	.get_dev_status = msm_devfreq_get_dev_status,
+ 	.get_cur_freq = msm_devfreq_get_cur_freq,
+@@ -301,6 +303,7 @@ void msm_devfreq_init(struct msm_gpu *gpu)
+ 	}
+ 
+ 	msm_devfreq_profile.initial_freq = gpu->fast_rate;
++	msm_devfreq_profile.polling_ms = df->polling_ms ?: MSM_DEVFREQ_POLLING_MS;
+ 
+ 	/*
+ 	 * Don't set the freq_table or max_state and let devfreq build the table

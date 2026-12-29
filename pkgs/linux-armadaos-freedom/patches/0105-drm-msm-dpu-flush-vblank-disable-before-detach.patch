@@ -1,0 +1,44 @@
+From 2149bf46963b5daa34df8277fd152b00785ba5f4 Mon Sep 17 00:00:00 2001
+From: Doctor Logix <doctor.logix@gmail.com>
+Date: Wed, 2 Dec 2026 11:40:18 +0100
+Subject: [PATCH] drm/msm/dpu: run the vblank disable before detaching the
+ encoder
+
+drm_crtc_vblank_off() reaches the encoder through msm's vblank worker,
+which only toggles the read-pointer interrupt when the encoder is still
+assigned to the crtc. dpu_crtc_disable() clears that assignment right
+after queueing the work, so a crtc disabled while vblank is enabled
+leaks the encoder's vblank reference. The read-pointer callback then
+stays counted across the power-down, its enable bit is never written
+again, and DRM's vblank count and timestamp freeze until reboot while
+flips keep completing with the stale values.
+
+Since command-mode vblank stays enabled for IDLE_TIMEOUT after a flip,
+any blank within 58 ms of a frame hits this. On nx809j a shell-driven
+display off 50 ms after the lock frame froze the count for the rest of
+the boot. Flush the kms workqueue before detaching the encoder.
+
+Signed-off-by: Doctor Logix <doctor.logix@gmail.com>
+---
+ drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c
+index bdee9b4506542c..bcc8577a7a6e46 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.c
+@@ -1229,6 +1229,14 @@ static void dpu_crtc_disable(struct drm_crtc *crtc,
+ 	/* Disable/save vblank irq handling */
+ 	drm_crtc_vblank_off(crtc);
+ 
++	/*
++	 * drm_crtc_vblank_off() only queues the encoder's vblank disable on
++	 * the kms workqueue, and the encoder ignores it once its crtc is
++	 * cleared below. Run it now, or the read-pointer reference leaks and
++	 * the counter stays dead after the next enable.
++	 */
++	flush_workqueue(_dpu_crtc_get_kms(crtc)->base.wq);
++
+ 	drm_for_each_encoder_mask(encoder, crtc->dev,
+ 				  old_crtc_state->encoder_mask) {
+ 		/* in video mode, we hold an extra bandwidth reference

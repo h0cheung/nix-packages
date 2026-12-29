@@ -27,6 +27,10 @@ let
     "${irisVaapiSrc}/packaging/kernel/0009-7.3.4-preserve-timestamps-on-error-buffers.patch"
   ];
 
+  # Curated Denial / Adreno 830 / SM8750 patches cherry-picked from denialwm/linux-perpetua (perpetua/v7.4).
+  # Applied via ordered LC_ALL=C shell loop in patchedSrc (zero builtins.readDir IFD).
+  perpetuaPatchesDir = ./patches;
+
   # Read enabled boards from sources.json (maintained by scripts/compute-slice-hashes.py)
   # to avoid `builtins.pathExists` IFD against armada-kernel-patches during eval.
   enabledBoards74 = kernelInfo.enabledBoards74 or [ "tb322fc" ];
@@ -110,6 +114,18 @@ let
         echo "  + $(basename "$p")"
         patch -p1 --batch --forward -F0 --no-backup-if-mismatch -s < "$p"
       done
+
+      if [ "${if isKernel74 then "1" else "0"}" = "1" ]; then
+        echo "==> Applying linux-perpetua Denial / Adreno / SM8750 patches"
+        perpetua_applied=0
+        for p in $(LC_ALL=C ls "${perpetuaPatchesDir}"/*.patch); do
+          [ -e "$p" ] || continue
+          echo "  + $(basename "$p")"
+          patch -p1 --batch --forward --no-backup-if-mismatch -s < "$p"
+          perpetua_applied=$((perpetua_applied + 1))
+        done
+        echo "==> Applied $perpetua_applied linux-perpetua patches"
+      fi
 
       echo "==> Installing armadaos-freedom board DTS files"
       DTS_TARGET="$out/arch/arm64/boot/dts/qcom"

@@ -1,0 +1,77 @@
+From 9e4938f392c4252e3f8a2095305a4325ad403070 Mon Sep 17 00:00:00 2001
+From: Doctor Logix <doctor.logix@gmail.com>
+Date: Tue, 15 Dec 2026 18:17:39 +0100
+Subject: [PATCH] drm/msm: keep fence deadlines working after the seqno
+ rollover
+
+A fence context starts 256 fences before the 32-bit rollover, and
+msm_fence_set_deadline() kept the newest fence given a deadline with
+max(). Once the seqnos wrapped, max() held the value from before the
+rollover. That value counts as signaled, so the next fence to signal
+cancelled every deadline timer and deadline_work returned at once: after
+the first 256 fences of a ring, no deadline ever boosted the GPU.
+
+Take the later fence in fence order, and start over when the tracked
+fence has signaled. A deadline equal to or later than the pending one
+used to be dropped even when its fence comes later; a compositor's frame
+and the client buffer it waits for get the same deadline, and the client's
+fence was never checked. Track the later fence with the earlier deadline:
+fences of a context signal in order, so it covers both.
+
+Seen on roadstr (Adreno, 3 days up, ring seqno ~489000): 120 client
+buffer deadlines a second within the 3 ms boost window and not one
+deadline timer or boost.
+---
+ drivers/gpu/drm/msm/msm_fence.c | 30 +++++++++++++++++++++++++++---
+ 1 file changed, 27 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/msm_fence.c b/drivers/gpu/drm/msm/msm_fence.c
+index 3dca8e09c19213..d62bd48efa87fc 100644
+--- a/drivers/gpu/drm/msm/msm_fence.c
++++ b/drivers/gpu/drm/msm/msm_fence.c
+@@ -133,18 +133,42 @@ static void msm_fence_set_deadline(struct dma_fence *fence, ktime_t deadline)
+ {
+ 	struct msm_fence *f = to_msm_fence(fence);
+ 	struct msm_fence_context *fctx = f->fctx;
++	uint32_t seqno = (uint32_t)fence->seqno;
+ 	unsigned long flags;
++	bool arm = false;
+ 	ktime_t now;
+ 
+ 	spin_lock_irqsave(&fctx->spinlock, flags);
+ 	now = ktime_get();
+ 
++	/*
++	 * One timer serves the context: it fires 3ms before the earliest
++	 * pending deadline and boosts unless the newest fence given a
++	 * deadline has signaled. Fences of a context signal in order, so that
++	 * fence covers the earlier ones. Seqnos wrap (a context starts 256
++	 * fences before the rollover), so the newest is the later one in
++	 * fence order, never the larger number: with max() the value stuck
++	 * before the rollover, counted as signaled, and every later deadline
++	 * was cancelled by the next fence to signal. A later fence with an
++	 * equal or later deadline still becomes the one the timer checks: a
++	 * compositor's frame and the client buffer it waits for share one
++	 * deadline.
++	 */
+ 	if (ktime_after(now, fctx->next_deadline) ||
+-			ktime_before(deadline, fctx->next_deadline)) {
++	    msm_fence_completed(fctx, fctx->next_deadline_fence)) {
+ 		fctx->next_deadline = deadline;
+-		fctx->next_deadline_fence =
+-			max(fctx->next_deadline_fence, (uint32_t)fence->seqno);
++		fctx->next_deadline_fence = seqno;
++		arm = true;
++	} else {
++		if (fence_after(seqno, fctx->next_deadline_fence))
++			fctx->next_deadline_fence = seqno;
++		if (ktime_before(deadline, fctx->next_deadline)) {
++			fctx->next_deadline = deadline;
++			arm = true;
++		}
++	}
+ 
++	if (arm) {
+ 		/*
+ 		 * Set timer to trigger boost 3ms before deadline, or
+ 		 * if we are already less than 3ms before the deadline
