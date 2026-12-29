@@ -1,10 +1,12 @@
 name: Sync ArmadaOS-Freedom Upstream
 
 on:
-  schedule:
-    # Daily at 04:47 UTC (12:47 Asia/Shanghai), decoupled from Daily Build & Cache
-    # so upstream kernel/patch breakage never blocks nixpkgs/app lock updates.
-    - cron: "47 4 * * *"
+  workflow_call:
+    inputs:
+      force:
+        description: "Force re-prefetch even if commits match"
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       force:
@@ -367,6 +369,7 @@ jobs:
           if [[ "$RES_ARMADA" == "success" && "$RES_QCOM" == "success" && "$RES_LTO" == "success" ]]; then
             git add pkgs/armada-freedom/sources.json pkgs/qcom-mobile/sources.json
             git commit -m "chore(armada-freedom): sync upstream (${SUMMARY}) [skip ci]"
+            git pull --rebase origin main
             git push origin HEAD:main
             # Close any stale failure PR if one was left open from an earlier run
             existing_pr="$(gh pr list --head chore/update-armada-freedom --state open --json number --jq '.[0].number // empty')"

@@ -177,9 +177,29 @@ let
     license = lib.licenses.gpl2Only;
     mainProgram = "aleph2";
   };
+  phonewave = pkgs.symlinkJoin {
+    name = "phonewave";
+    paths = [
+      phonewave-gatekeeper
+      hapticd
+      steinerd
+      battery-stats
+      screen-record
+      weatherd
+      phonewave-pushd
+      braun
+      aleph2
+    ];
+    meta = {
+      description = "Aggregated Phonewave mobile hardware companion services for Denial Mobile";
+      homepage = "https://github.com/denialwm/phonewave";
+      platforms = [ "aarch64-linux" ];
+    };
+  };
 in
 {
   inherit
+    phonewave
     phonewave-gatekeeper
     hapticd
     steinerd

@@ -1,0 +1,57 @@
+name: Daily Sync Orchestrator
+
+on:
+  schedule:
+    # Daily at 04:23 UTC (12:23 Asia/Shanghai): runs all 3 update pipelines strictly sequentially.
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+    inputs:
+      run_core:
+        description: "Run Daily Build & Cache (nixpkgs / apps / flake.lock)"
+        type: boolean
+        default: true
+      run_armada:
+        description: "Run Sync ArmadaOS-Freedom Upstream"
+        type: boolean
+        default: true
+      run_denial:
+        description: "Run Sync Denial Ecosystem Upstream"
+        type: boolean
+        default: true
+      force_armada:
+        description: "Force re-prefetch ArmadaOS-Freedom even if commits match"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: daily-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-core:
+    name: 1. Daily Build & Cache
+    if: github.event_name == 'schedule' || inputs.run_core
+    uses: ./.github/workflows/build-and-cache.yml
+    with:
+      update_inputs: true
+    secrets: inherit
+
+  sync-armada:
+    name: 2. Sync ArmadaOS-Freedom
+    needs: [sync-core]
+    if: always() && !cancelled() && (github.event_name == 'schedule' || inputs.run_armada)
+    uses: ./.github/workflows/update-armada-freedom.yml
+    with:
+      force: ${{ inputs.force_armada || false }}
+    secrets: inherit
+
+  sync-denial:
+    name: 3. Sync Denial Ecosystem
+    needs: [sync-core, sync-armada]
+    if: always() && !cancelled() && (github.event_name == 'schedule' || inputs.run_denial)
+    uses: ./.github/workflows/update-denial.yml
+    secrets: inherit

@@ -1,10 +1,7 @@
 name: Sync Denial Ecosystem Upstream
 
 on:
-  schedule:
-    # Daily at 05:11 UTC (13:11 Asia/Shanghai), decoupled from Daily Build & Cache
-    # so upstream Denial Arch repo / glibc ABI breakage never blocks nixpkgs/app updates.
-    - cron: "11 5 * * *"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -151,15 +148,7 @@ jobs:
           ./scripts/ci-build-and-push.sh "denial-aarch64-linux" "denial"
           ./scripts/ci-build-and-push.sh "denial-plugin-manager-aarch64-linux" "denial-plugin-manager"
           ./scripts/ci-build-and-push.sh "denial-apps-aarch64-linux" "denial-apps"
-          ./scripts/ci-build-and-push.sh "phonewave-gatekeeper-aarch64-linux" "phonewave-gatekeeper"
-          ./scripts/ci-build-and-push.sh "hapticd-aarch64-linux" "hapticd"
-          ./scripts/ci-build-and-push.sh "steinerd-aarch64-linux" "steinerd"
-          ./scripts/ci-build-and-push.sh "battery-stats-aarch64-linux" "battery-stats"
-          ./scripts/ci-build-and-push.sh "screen-record-aarch64-linux" "screen-record"
-          ./scripts/ci-build-and-push.sh "weatherd-aarch64-linux" "weatherd"
-          ./scripts/ci-build-and-push.sh "phonewave-pushd-aarch64-linux" "phonewave-pushd"
-          ./scripts/ci-build-and-push.sh "braun-aarch64-linux" "braun"
-          ./scripts/ci-build-and-push.sh "aleph2-aarch64-linux" "aleph2"
+          ./scripts/ci-build-and-push.sh "phonewave-aarch64-linux" "phonewave"
 
   finalize:
     name: Commit Verified Update or Open Failure PR

@@ -1,9 +1,12 @@
 name: Daily Build & Cache
 
 on:
-  schedule:
-    # Daily at 04:23 UTC (12:23 Asia/Shanghai): off-peak global trough & off :00/:30 cron spikes
-    - cron: "23 4 * * *"
+  workflow_call:
+    inputs:
+      update_inputs:
+        description: "Update flake inputs (nixpkgs, kait2en, bun, paseo-src, etc.) before building"
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       update_inputs:
@@ -34,7 +37,7 @@ permissions:
 
 concurrency:
   group: build-and-cache-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   NIX_CACHE_URL: "https://nix.h0cheung.de"
@@ -55,7 +58,7 @@ jobs:
         id: mode
         run: |
           if [[ "${{ github.event_name }}" == "schedule" ]] || \
-             [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.update_inputs }}" == "true" ]]; then
+             [[ "${{ inputs.update_inputs }}" == "true" ]]; then
             echo "should_update=true" >> "$GITHUB_OUTPUT"
           else
             echo "should_update=false" >> "$GITHUB_OUTPUT"
@@ -562,15 +565,7 @@ jobs:
           NIX_CACHE_TAG: ${{ github.run_id }}
         run: |
           set -euo pipefail
-          ./scripts/ci-build-and-push.sh "phonewave-gatekeeper-aarch64-linux" "phonewave-gatekeeper"
-          ./scripts/ci-build-and-push.sh "hapticd-aarch64-linux" "hapticd"
-          ./scripts/ci-build-and-push.sh "steinerd-aarch64-linux" "steinerd"
-          ./scripts/ci-build-and-push.sh "battery-stats-aarch64-linux" "battery-stats"
-          ./scripts/ci-build-and-push.sh "screen-record-aarch64-linux" "screen-record"
-          ./scripts/ci-build-and-push.sh "weatherd-aarch64-linux" "weatherd"
-          ./scripts/ci-build-and-push.sh "phonewave-pushd-aarch64-linux" "phonewave-pushd"
-          ./scripts/ci-build-and-push.sh "braun-aarch64-linux" "braun"
-          ./scripts/ci-build-and-push.sh "aleph2-aarch64-linux" "aleph2"
+          ./scripts/ci-build-and-push.sh "phonewave-aarch64-linux" "phonewave"
           ./scripts/ci-build-and-push.sh "droidloom-aarch64-linux" "droidloom"
           ./scripts/ci-build-and-push.sh "droidloom-gapps-aarch64-linux" "droidloom-gapps"
 

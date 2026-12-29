@@ -175,6 +175,7 @@
               {
                 denial-apps = pkgs.callPackage ./pkgs/denial-apps { inherit elfLinkCheckHook; };
                 inherit (phonewavePkgs)
+                  phonewave
                   phonewave-gatekeeper
                   hapticd
                   steinerd
