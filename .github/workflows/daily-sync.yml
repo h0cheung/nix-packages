@@ -86,7 +86,7 @@ jobs:
     secrets: inherit
 
   sync-armada:
-    name: 2. Sync ArmadaOS-Freedom
+    name: 2a. Sync ArmadaOS-Freedom
     needs: [sync-core]
     if: always() && !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_armada))
     uses: ./.github/workflows/update-armada-freedom.yml
@@ -96,8 +96,8 @@ jobs:
     secrets: inherit
 
   sync-denial:
-    name: 3. Sync Denial Ecosystem
-    needs: [sync-core, sync-armada]
+    name: 2b. Sync Denial Ecosystem
+    needs: [sync-core]
     if: always() && !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_denial))
     uses: ./.github/workflows/update-denial.yml
     with:

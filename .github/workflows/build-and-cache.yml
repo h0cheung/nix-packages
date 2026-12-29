@@ -33,6 +33,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       should_update: ${{ steps.mode.outputs.should_update }}
+      darwin_needed: ${{ steps.darwin-cache.outputs.darwin_needed }}
     steps:
       - uses: actions/checkout@v4
 
@@ -74,6 +75,22 @@ jobs:
           ./scripts/update-mac-tahoe.sh
           ./scripts/update-gemini-desktop.sh
           ./scripts/update-msime.sh
+
+      - name: Check if aarch64-darwin paseo-bun is already cached
+        id: darwin-cache
+        run: |
+          set -euo pipefail
+          out="$(nix eval --raw .#packages.aarch64-darwin.paseo-bun.outPath)"
+          hash="${out#/nix/store/}"
+          hash="${hash:0:32}"
+          http_code="$(curl -sS -o /dev/null -w '%{http_code}' -I --netrc-file /etc/nix-cache.netrc "${NIX_CACHE_URL}/${hash}.narinfo" || echo "000")"
+          if [[ "$http_code" == "200" ]]; then
+            echo "darwin_needed=false" >> "$GITHUB_OUTPUT"
+            echo "[prepare] aarch64-darwin paseo-bun (${hash}) already cached => skip macos-26 runner"
+          else
+            echo "darwin_needed=true" >> "$GITHUB_OUTPUT"
+            echo "[prepare] aarch64-darwin paseo-bun (${hash}) not cached (HTTP ${http_code}) => schedule macos-26 runner"
+          fi
 
       - name: Upload locked snapshot for all platform builders
         uses: actions/upload-artifact@v4
@@ -393,6 +410,7 @@ jobs:
   build-aarch64-darwin:
     name: Build aarch64-darwin
     needs: [prepare]
+    if: needs.prepare.outputs.darwin_needed == 'true'
     runs-on: macos-26
     timeout-minutes: 120
     steps:
@@ -440,7 +458,19 @@ jobs:
       - build-aarch64-linux
       - build-aarch64-linux-msime
       - build-aarch64-darwin
-    if: needs.prepare.outputs.should_update == 'true' && github.ref == 'refs/heads/main'
+    if: >-
+      always()
+      && !cancelled()
+      && needs.prepare.result == 'success'
+      && needs.prepare.outputs.should_update == 'true'
+      && github.ref == 'refs/heads/main'
+      && needs.build-x86_64-linux-kernel.result == 'success'
+      && needs.build-x86_64-linux-apps.result == 'success'
+      && needs.build-x86_64-linux-paseo-bun.result == 'success'
+      && needs.build-x86_64-linux-msime.result == 'success'
+      && needs.build-aarch64-linux.result == 'success'
+      && needs.build-aarch64-linux-msime.result == 'success'
+      && (needs.build-aarch64-darwin.result == 'success' || needs.build-aarch64-darwin.result == 'skipped')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
