@@ -1,12 +1,8 @@
-name: Armada, Qcom & Kernel
+name: Sync ArmadaOS-Freedom Upstream
 
 on:
   workflow_call:
     inputs:
-      update:
-        description: "Check and sync ArmadaOS-Freedom upstream (false on PR/push no-op verification)"
-        type: boolean
-        default: true
       force:
         description: "Force re-prefetch even if commits match"
         type: boolean
@@ -43,14 +39,12 @@ jobs:
           ref: ${{ github.event_name == 'pull_request' && '' || 'main' }}
 
       - name: Configure private cache netrc
-        if: format('{0}', inputs.update) != 'false'
         run: |
           printf 'machine nix.h0cheung.de\nlogin nix\npassword %s\n' "${{ secrets.NIX_CACHE_DOWNLOAD_TOKEN }}" | sudo tee /etc/nix-cache.netrc >/dev/null
           sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
           chmod 600 /etc/nix-cache.netrc
 
       - uses: cachix/install-nix-action@v31
-        if: format('{0}', inputs.update) != 'false'
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
           extra_nix_config: |
@@ -60,7 +54,6 @@ jobs:
             extra-trusted-public-keys = ${{ env.NIX_CACHE_PUBKEY }}
 
       - name: Run update-armada-freedom.sh
-        if: format('{0}', inputs.update) != 'false'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -73,12 +66,6 @@ jobs:
       - name: Detect manifest changes
         id: diff
         run: |
-          if [[ "${{ inputs.update }}" == "false" ]]; then
-            echo "has_changes=false" >> "$GITHUB_OUTPUT"
-            echo "summary=skipped-no-update" >> "$GITHUB_OUTPUT"
-            echo "Skipping ArmadaOS-Freedom upstream sync (update=false)."
-            exit 0
-          fi
           if git diff --quiet pkgs/armada-freedom/sources.json pkgs/qcom-mobile/sources.json; then
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
             echo "summary=no-changes" >> "$GITHUB_OUTPUT"
@@ -101,8 +88,9 @@ jobs:
           retention-days: 1
 
   build-aarch64-linux-armada:
-    name: Build aarch64-linux (Armada Userspace)
+    name: Verify aarch64-linux (Armada Userspace)
     needs: [prepare]
+    if: needs.prepare.outputs.has_changes == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     steps:
@@ -147,8 +135,9 @@ jobs:
           ./scripts/ci-build-and-push.sh "armada-powerd-armada-freedom-aarch64-linux" "armada-powerd-armada-freedom"
 
   build-aarch64-linux-qcom:
-    name: Build aarch64-linux (Qcom Mobile, TB322FC & kShimC)
+    name: Verify aarch64-linux (Qcom Mobile, TB322FC & kShimC)
     needs: [prepare]
+    if: needs.prepare.outputs.has_changes == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
     steps:
@@ -256,8 +245,9 @@ jobs:
           key: ${{ steps.mesa-cache.outputs.cache-primary-key }}
 
   build-aarch64-linux-kernel-lto:
-    name: Build aarch64-linux (Kernel LLVM ThinLTO)
+    name: Verify aarch64-linux (Kernel LLVM ThinLTO)
     needs: [prepare]
+    if: needs.prepare.outputs.has_changes == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
     steps:

@@ -1,12 +1,7 @@
-name: Denial Ecosystem
+name: Sync Denial Ecosystem Upstream
 
 on:
   workflow_call:
-    inputs:
-      update:
-        description: "Check and sync Denial Arch repositories (false on PR/push no-op verification)"
-        type: boolean
-        default: true
   workflow_dispatch:
 
 permissions:
@@ -34,7 +29,6 @@ jobs:
           ref: ${{ github.event_name == 'pull_request' && '' || 'main' }}
 
       - name: Run update-denial.sh
-        if: format('{0}', inputs.update) != 'false'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -43,12 +37,6 @@ jobs:
       - name: Detect manifest or module changes
         id: diff
         run: |
-          if [[ "${{ inputs.update }}" == "false" ]]; then
-            echo "has_changes=false" >> "$GITHUB_OUTPUT"
-            echo "summary=skipped-no-update" >> "$GITHUB_OUTPUT"
-            echo "Skipping Denial upstream sync (update=false)."
-            exit 0
-          fi
           if git diff --quiet pkgs/denial/sources.json pkgs/denial/upstream-module.nix pkgs/denial-apps/sources.json pkgs/phonewave/sources.json; then
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
             echo "summary=no-changes" >> "$GITHUB_OUTPUT"
@@ -75,8 +63,9 @@ jobs:
           retention-days: 1
 
   build-x86_64-linux:
-    name: Build x86_64-linux (Denial & Plugin Manager)
+    name: Verify x86_64-linux (Denial & Plugin Manager)
     needs: [prepare]
+    if: needs.prepare.outputs.has_changes == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -118,8 +107,9 @@ jobs:
           ./scripts/ci-build-and-push.sh "denial-plugin-manager-x86_64-linux" "denial-plugin-manager"
 
   build-aarch64-linux:
-    name: Build aarch64-linux (Denial, Apps & Phonewave)
+    name: Verify aarch64-linux (Denial, Apps & Phonewave)
     needs: [prepare]
+    if: needs.prepare.outputs.has_changes == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     steps:
