@@ -7,15 +7,15 @@ on:
   workflow_dispatch:
     inputs:
       run_core:
-        description: "Run Daily Build & Cache (nixpkgs / apps / flake.lock)"
+        description: "Run Daily Build & Cache (nixpkgs / core apps / flake.lock)"
         type: boolean
         default: true
       run_armada:
-        description: "Run Sync ArmadaOS-Freedom Upstream"
+        description: "Run Sync ArmadaOS-Freedom Upstream (Armada / Qcom / Kernel)"
         type: boolean
         default: true
       run_denial:
-        description: "Run Sync Denial Ecosystem Upstream"
+        description: "Run Sync Denial Ecosystem Upstream (Denial / Apps / Phonewave)"
         type: boolean
         default: true
       force_armada:
@@ -51,29 +51,55 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  sync-core:
-    name: 1. Daily Build & Cache
-    if: github.event_name != 'workflow_dispatch' || inputs.run_core
+  # ── PR / push mode: all 3 disjoint package groups run in parallel (no upstream updates) ──
+  ci-core:
+    name: CI · Core & Desktop
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     uses: ./.github/workflows/build-and-cache.yml
     with:
-      update_inputs: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_core) }}
+      update_inputs: false
+    secrets: inherit
+
+  ci-armada:
+    name: CI · Armada, Qcom & Kernel
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    uses: ./.github/workflows/update-armada-freedom.yml
+    with:
+      update: false
+    secrets: inherit
+
+  ci-denial:
+    name: CI · Denial, Apps & Phonewave
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    uses: ./.github/workflows/update-denial.yml
+    with:
+      update: false
+    secrets: inherit
+
+  # ── Schedule / manual mode: 3 stages run strictly sequentially; failures never block later stages ──
+  sync-core:
+    name: 1. Sync Core & flake.lock
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_core)
+    uses: ./.github/workflows/build-and-cache.yml
+    with:
+      update_inputs: true
     secrets: inherit
 
   sync-armada:
     name: 2. Sync ArmadaOS-Freedom
     needs: [sync-core]
-    if: always() && !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.run_armada)
+    if: always() && !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_armada))
     uses: ./.github/workflows/update-armada-freedom.yml
     with:
-      update: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_armada) }}
+      update: true
       force: ${{ inputs.force_armada || false }}
     secrets: inherit
 
   sync-denial:
     name: 3. Sync Denial Ecosystem
     needs: [sync-core, sync-armada]
-    if: always() && !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.run_denial)
+    if: always() && !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_denial))
     uses: ./.github/workflows/update-denial.yml
     with:
-      update: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_denial) }}
+      update: true
     secrets: inherit

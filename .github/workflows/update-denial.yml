@@ -1,4 +1,4 @@
-name: Sync Denial Ecosystem Upstream
+name: Denial Ecosystem
 
 on:
   workflow_call:
@@ -75,17 +75,17 @@ jobs:
           retention-days: 1
 
   build-x86_64-linux:
-    name: Verify x86_64-linux (Denial & Plugin Manager)
+    name: Build x86_64-linux (Denial & Plugin Manager)
     needs: [prepare]
-    if: needs.prepare.outputs.has_changes == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.event_name == 'pull_request' && '' || 'main' }}
 
       - name: Restore Denial snapshot
+        if: needs.prepare.outputs.has_changes == 'true'
         uses: actions/download-artifact@v4
         with:
           name: denial-snapshot
@@ -118,17 +118,17 @@ jobs:
           ./scripts/ci-build-and-push.sh "denial-plugin-manager-x86_64-linux" "denial-plugin-manager"
 
   build-aarch64-linux:
-    name: Verify aarch64-linux (Denial, Apps & Phonewave)
+    name: Build aarch64-linux (Denial, Apps & Phonewave)
     needs: [prepare]
-    if: needs.prepare.outputs.has_changes == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.event_name == 'pull_request' && '' || 'main' }}
 
       - name: Restore Denial snapshot
+        if: needs.prepare.outputs.has_changes == 'true'
         uses: actions/download-artifact@v4
         with:
           name: denial-snapshot
@@ -168,7 +168,7 @@ jobs:
       - prepare
       - build-x86_64-linux
       - build-aarch64-linux
-    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.has_changes == 'true'
+    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.has_changes == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
