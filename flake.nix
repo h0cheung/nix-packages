@@ -100,7 +100,8 @@
           linuxPackages = nixpkgs.lib.optionalAttrs isLinux (
             let
               macTahoePkgs = mac-tahoe.lib.mkPackages pkgs;
-              denial = pkgs.callPackage ./pkgs/denial { };
+              elfLinkCheckHook = pkgs.callPackage ./pkgs/denial/elf-link-check-hook.nix { };
+              denial = pkgs.callPackage ./pkgs/denial { inherit elfLinkCheckHook; };
               msimePkgs = import ./pkgs/msime {
                 inherit pkgs msime;
                 crane = msime-crane;
@@ -118,7 +119,7 @@
               mac-tahoe-apple-assets = macTahoePkgs.apple-assets;
               inherit denial;
               denial-plugin-manager = pkgs.callPackage ./pkgs/denial/plugin-manager.nix {
-                inherit denial;
+                inherit denial elfLinkCheckHook;
               };
               denial-lid-wake = pkgs.callPackage ./pkgs/denial/lid-wake.nix { };
               gemini-desktop = pkgs.callPackage ./pkgs/gemini-desktop {
@@ -157,7 +158,7 @@
                   inherit (armadaFreedomPkgs) freedomSlice sliceRev;
                 };
                 phonewavePkgs = import ./pkgs/phonewave {
-                  inherit pkgs;
+                  inherit pkgs elfLinkCheckHook;
                   lib = nixpkgs.lib;
                 };
                 droidloomPkgs = import ./pkgs/droidloom {
@@ -172,7 +173,7 @@
                 };
               in
               {
-                denial-apps = pkgs.callPackage ./pkgs/denial-apps { };
+                denial-apps = pkgs.callPackage ./pkgs/denial-apps { inherit elfLinkCheckHook; };
                 inherit (phonewavePkgs)
                   phonewave-gatekeeper
                   hapticd

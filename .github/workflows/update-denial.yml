@@ -1,0 +1,230 @@
+name: Sync Denial Ecosystem Upstream
+
+on:
+  schedule:
+    # Daily at 05:11 UTC (13:11 Asia/Shanghai), decoupled from Daily Build & Cache
+    # so upstream Denial Arch repo / glibc ABI breakage never blocks nixpkgs/app updates.
+    - cron: "11 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-denial
+  cancel-in-progress: false
+
+env:
+  NIX_CACHE_URL: "https://nix.h0cheung.de"
+  NIX_CACHE_PUBKEY: "nix.h0cheung.de-1:uEfXMyRa/yrF0mnuA30JKZCys11PColsqqrelNbccsA="
+
+jobs:
+  prepare:
+    name: Check Denial Arch Repositories
+    runs-on: ubuntu-24.04
+    outputs:
+      has_changes: ${{ steps.diff.outputs.has_changes }}
+      summary: ${{ steps.diff.outputs.summary }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Run update-denial.sh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash ./scripts/update-denial.sh
+
+      - name: Detect manifest or module changes
+        id: diff
+        run: |
+          if git diff --quiet pkgs/denial/sources.json pkgs/denial/upstream-module.nix pkgs/denial-apps/sources.json pkgs/phonewave/sources.json; then
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "summary=no-changes" >> "$GITHUB_OUTPUT"
+            echo "No Denial ecosystem upstream changes."
+          else
+            denial_ver="$(jq -r '.version' pkgs/denial/sources.json)"
+            apps_ver="$(jq -r '.version' pkgs/denial-apps/sources.json)"
+            apps_cnt="$(jq -r '.packages | length' pkgs/denial-apps/sources.json)"
+            echo "summary=denial=${denial_ver} apps=${apps_ver} (${apps_cnt})" >> "$GITHUB_OUTPUT"
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+            git diff --stat pkgs/denial/sources.json pkgs/denial/upstream-module.nix pkgs/denial-apps/sources.json pkgs/phonewave/sources.json
+          fi
+
+      - name: Upload updated Denial snapshot
+        if: steps.diff.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: denial-snapshot
+          path: |
+            pkgs/denial/sources.json
+            pkgs/denial/upstream-module.nix
+            pkgs/denial-apps/sources.json
+            pkgs/phonewave/sources.json
+          retention-days: 1
+
+  build-x86_64-linux:
+    name: Verify x86_64-linux (Denial & Plugin Manager)
+    needs: [prepare]
+    if: needs.prepare.outputs.has_changes == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Restore Denial snapshot
+        uses: actions/download-artifact@v4
+        with:
+          name: denial-snapshot
+          path: pkgs
+
+      - name: Configure private cache netrc
+        run: |
+          printf 'machine nix.h0cheung.de\nlogin nix\npassword %s\n' "${{ secrets.NIX_CACHE_DOWNLOAD_TOKEN }}" | sudo tee /etc/nix-cache.netrc >/dev/null
+          sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
+          chmod 600 /etc/nix-cache.netrc
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            netrc-file = /etc/nix-cache.netrc
+            extra-substituters = https://nix.h0cheung.de
+            extra-trusted-public-keys = ${{ env.NIX_CACHE_PUBKEY }}
+
+      - name: Build and push Denial x86_64-linux packages
+        env:
+          NIX_CACHE_DOWNLOAD_TOKEN: ${{ secrets.NIX_CACHE_DOWNLOAD_TOKEN }}
+          NIX_CACHE_UPLOAD_TOKEN: ${{ secrets.NIX_CACHE_UPLOAD_TOKEN }}
+          NIX_SIGNING_KEY: ${{ secrets.NIX_SIGNING_KEY }}
+          NIX_CACHE_TAG: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          ./scripts/ci-build-and-push.sh "denial-x86_64-linux" "denial"
+          ./scripts/ci-build-and-push.sh "denial-plugin-manager-x86_64-linux" "denial-plugin-manager"
+
+  build-aarch64-linux:
+    name: Verify aarch64-linux (Denial, Apps & Phonewave)
+    needs: [prepare]
+    if: needs.prepare.outputs.has_changes == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Restore Denial snapshot
+        uses: actions/download-artifact@v4
+        with:
+          name: denial-snapshot
+          path: pkgs
+
+      - name: Configure private cache netrc
+        run: |
+          printf 'machine nix.h0cheung.de\nlogin nix\npassword %s\n' "${{ secrets.NIX_CACHE_DOWNLOAD_TOKEN }}" | sudo tee /etc/nix-cache.netrc >/dev/null
+          sudo chown "$(id -u):$(id -g)" /etc/nix-cache.netrc
+          chmod 600 /etc/nix-cache.netrc
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            netrc-file = /etc/nix-cache.netrc
+            extra-substituters = https://nix.h0cheung.de
+            extra-trusted-public-keys = ${{ env.NIX_CACHE_PUBKEY }}
+
+      - name: Build and push Denial, Apps & Phonewave (aarch64-linux)
+        env:
+          NIX_CACHE_DOWNLOAD_TOKEN: ${{ secrets.NIX_CACHE_DOWNLOAD_TOKEN }}
+          NIX_CACHE_UPLOAD_TOKEN: ${{ secrets.NIX_CACHE_UPLOAD_TOKEN }}
+          NIX_SIGNING_KEY: ${{ secrets.NIX_SIGNING_KEY }}
+          NIX_CACHE_TAG: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          ./scripts/ci-build-and-push.sh "denial-aarch64-linux" "denial"
+          ./scripts/ci-build-and-push.sh "denial-plugin-manager-aarch64-linux" "denial-plugin-manager"
+          ./scripts/ci-build-and-push.sh "denial-apps-aarch64-linux" "denial-apps"
+          ./scripts/ci-build-and-push.sh "phonewave-gatekeeper-aarch64-linux" "phonewave-gatekeeper"
+          ./scripts/ci-build-and-push.sh "hapticd-aarch64-linux" "hapticd"
+          ./scripts/ci-build-and-push.sh "steinerd-aarch64-linux" "steinerd"
+          ./scripts/ci-build-and-push.sh "battery-stats-aarch64-linux" "battery-stats"
+          ./scripts/ci-build-and-push.sh "screen-record-aarch64-linux" "screen-record"
+          ./scripts/ci-build-and-push.sh "weatherd-aarch64-linux" "weatherd"
+          ./scripts/ci-build-and-push.sh "phonewave-pushd-aarch64-linux" "phonewave-pushd"
+          ./scripts/ci-build-and-push.sh "braun-aarch64-linux" "braun"
+          ./scripts/ci-build-and-push.sh "aleph2-aarch64-linux" "aleph2"
+
+  finalize:
+    name: Commit Verified Update or Open Failure PR
+    needs:
+      - prepare
+      - build-x86_64-linux
+      - build-aarch64-linux
+    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.has_changes == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Restore Denial snapshot
+        uses: actions/download-artifact@v4
+        with:
+          name: denial-snapshot
+          path: pkgs
+
+      - name: Commit to main on full success, or open diagnostic PR on failure
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RES_X86: ${{ needs.build-x86_64-linux.result }}
+          RES_ARM64: ${{ needs.build-aarch64-linux.result }}
+          SUMMARY: ${{ needs.prepare.outputs.summary }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git diff --quiet pkgs/denial/sources.json pkgs/denial/upstream-module.nix pkgs/denial-apps/sources.json pkgs/phonewave/sources.json; then
+            echo "No Denial manifest or module changes to apply."
+            exit 0
+          fi
+
+          if [[ "$RES_X86" == "success" && "$RES_ARM64" == "success" ]]; then
+            git add pkgs/denial/sources.json pkgs/denial/upstream-module.nix pkgs/denial-apps/sources.json pkgs/phonewave/sources.json
+            git commit -m "chore(denial): sync Arch packages (${SUMMARY}) [skip ci]"
+            git pull --rebase origin main
+            git push origin HEAD:main
+            existing_pr="$(gh pr list --head chore/update-denial --state open --json number --jq '.[0].number // empty')"
+            if [[ -n "$existing_pr" ]]; then
+              gh pr close "$existing_pr" --comment "Superseded: Denial ecosystem sync (${SUMMARY}) succeeded and was committed to \`main\`." --delete-branch || true
+            fi
+          else
+            BRANCH="chore/update-denial"
+            git checkout -B "$BRANCH"
+            git add pkgs/denial/sources.json pkgs/denial/upstream-module.nix pkgs/denial-apps/sources.json pkgs/phonewave/sources.json
+            git commit -m "chore(denial): sync Arch packages (${SUMMARY})"
+            git push --force-with-lease origin "HEAD:${BRANCH}"
+
+            BODY="$(printf '%s\n' \
+              "Automated Denial ecosystem Arch sync (\`${SUMMARY}\`) failed verification (e.g. missing soname or glibc symbol version mismatch) and was isolated to this PR so daily \`nixpkgs\` / desktop updates on \`main\` stay unblocked." \
+              "" \
+              "### Verification Results" \
+              "- x86_64-linux (Denial & Plugin Manager): \`${RES_X86}\`" \
+              "- aarch64-linux (Denial, Apps & Phonewave): \`${RES_ARM64}\`" \
+              "" \
+              "Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}")"
+            existing_pr="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+            if [[ -n "$existing_pr" ]]; then
+              gh pr edit "$existing_pr" --title "chore(denial): sync Arch packages (${SUMMARY})" --body "$BODY"
+            else
+              gh pr create --base main --head "$BRANCH" --title "chore(denial): sync Arch packages (${SUMMARY})" --body "$BODY"
+            fi
+            exit 1
+          fi

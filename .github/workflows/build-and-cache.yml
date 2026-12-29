@@ -87,7 +87,6 @@ jobs:
           ./scripts/update-bun.sh
           ./scripts/update-paseo-bun.sh
           ./scripts/update-mac-tahoe.sh
-          bash ./scripts/update-denial.sh
           ./scripts/update-gemini-desktop.sh
           ./scripts/update-msime.sh
 
@@ -100,7 +99,6 @@ jobs:
             flake.lock
             pkgs/bun/sources.json
             pkgs/paseo-bun/npm-deps.hash
-            pkgs/denial/sources.json
             pkgs/gemini-desktop/sources.json
             pkgs/msime/cargo-git-hashes.json
             pkgs/msime/pnpm-deps.hash
@@ -571,6 +569,7 @@ jobs:
           ./scripts/ci-build-and-push.sh "screen-record-aarch64-linux" "screen-record"
           ./scripts/ci-build-and-push.sh "weatherd-aarch64-linux" "weatherd"
           ./scripts/ci-build-and-push.sh "phonewave-pushd-aarch64-linux" "phonewave-pushd"
+          ./scripts/ci-build-and-push.sh "braun-aarch64-linux" "braun"
           ./scripts/ci-build-and-push.sh "aleph2-aarch64-linux" "aleph2"
           ./scripts/ci-build-and-push.sh "droidloom-aarch64-linux" "droidloom"
           ./scripts/ci-build-and-push.sh "droidloom-gapps-aarch64-linux" "droidloom-gapps"
@@ -740,10 +739,11 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git diff --quiet flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/denial/sources.json pkgs/gemini-desktop/sources.json pkgs/msime/cargo-git-hashes.json pkgs/msime/pnpm-deps.hash; then
+          if git diff --quiet flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/gemini-desktop/sources.json pkgs/msime/cargo-git-hashes.json pkgs/msime/pnpm-deps.hash; then
             echo "No lock or source manifest changes to commit."
             exit 0
           fi
-          git add flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/denial/sources.json pkgs/gemini-desktop/sources.json pkgs/msime/cargo-git-hashes.json pkgs/msime/pnpm-deps.hash
+          git add flake.nix flake.lock pkgs/bun/sources.json pkgs/paseo-bun/npm-deps.hash pkgs/gemini-desktop/sources.json pkgs/msime/cargo-git-hashes.json pkgs/msime/pnpm-deps.hash
           git commit -m "chore: update flake.lock ($(date -u +%Y-%m-%d)) [skip ci]"
+          git pull --rebase origin main
           git push origin HEAD:main

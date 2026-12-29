@@ -1,11 +1,12 @@
-# Repackaged official Denial Plugin Manager Debian release (.deb) for x86_64-linux and aarch64-linux.
+# Repackaged official Denial Plugin Manager Arch Linux release (.pkg.tar.zst) for x86_64-linux and aarch64-linux.
 {
   lib,
   stdenv,
   stdenvNoCC,
   fetchurl,
-  dpkg,
+  zstd,
   autoPatchelfHook,
+  elfLinkCheckHook,
   python3,
   coreutils,
   fontconfig,
@@ -22,7 +23,10 @@ let
     sourcesData.platforms.${stdenvNoCC.hostPlatform.system}
       or (throw "Unsupported system for denial-plugin-manager: ${stdenvNoCC.hostPlatform.system}");
 
-  pmDeb = fetchurl {
+  sanitizeName = builtins.replaceStrings [ ":" ] [ "-" ];
+
+  pmPkg = fetchurl {
+    name = sanitizeName platform.pluginManager.file;
     inherit (platform.pluginManager) url hash;
   };
 
@@ -41,7 +45,7 @@ stdenvNoCC.mkDerivation {
   pname = "denial-plugin-manager";
   inherit version;
 
-  src = pmDeb;
+  src = pmPkg;
   dontUnpack = true;
   dontConfigure = true;
   dontBuild = true;
@@ -49,8 +53,9 @@ stdenvNoCC.mkDerivation {
   dontStrip = true;
 
   nativeBuildInputs = [
-    dpkg
+    zstd
     autoPatchelfHook
+    elfLinkCheckHook
     python3
   ];
 
@@ -66,7 +71,7 @@ stdenvNoCC.mkDerivation {
     runHook preInstall
 
     mkdir -p unpack "$out"
-    dpkg-deb -x "$src" unpack
+    zstd -dc "$src" | tar -x -C unpack
     cp -a unpack/usr/. "$out/"
     chmod -R u+w "$out"
 
@@ -134,7 +139,7 @@ stdenvNoCC.mkDerivation {
   '';
 
   meta = {
-    description = "Plugin development and composition tools for Denial (repackaged from official Debian release)";
+    description = "Plugin development and composition tools for Denial (repackaged from official Arch repository)";
     homepage = "https://github.com/denialwm/denial";
     license = lib.licenses.gpl3Plus;
     sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];
