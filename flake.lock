@@ -89,16 +89,16 @@
     "gemini-desktop-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1798089329,
-        "narHash": "sha256-PbH51cixWyhPultqx1pJVa++56TZuO/ZvW0VPCNy4NY=",
+        "lastModified": 1798509204,
+        "narHash": "sha256-wKsIwkbfdfysTWFHjWMbzKc60kdzzjGvqhzz4WPiYQg=",
         "owner": "xxnuo",
         "repo": "gemini-desktop-linux",
-        "rev": "a4c8658f6519e9041ba70d33152aeb5d021c9118",
+        "rev": "f1fa13e4ea4c212a844722b473f83811bee7a839",
         "type": "github"
       },
       "original": {
         "owner": "xxnuo",
-        "ref": "v1.28.7-3",
+        "ref": "v1.30.5-2",
         "repo": "gemini-desktop-linux",
         "type": "github"
       }
@@ -280,17 +280,17 @@
     "paseo-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1798351843,
-        "narHash": "sha256-PxhfgxUWeaTs4XjXZ44/+MdmX8xV+OJ9YLIZKhI0t74=",
+        "lastModified": 1798391997,
+        "narHash": "sha256-Ze6qiApaRybKTXcPEEOVt6byTV3K18ztiwDVylo89zo=",
         "owner": "maci0",
         "repo": "paseo",
-        "rev": "7ce4f15e6363c73910dc8f6dbcf7999dc175b0f6",
+        "rev": "95812a9a8920fd3d6586a464519ab024b65e5864",
         "type": "github"
       },
       "original": {
         "owner": "maci0",
         "repo": "paseo",
-        "rev": "7ce4f15e6363c73910dc8f6dbcf7999dc175b0f6",
+        "rev": "95812a9a8920fd3d6586a464519ab024b65e5864",
         "type": "github"
       }
     },

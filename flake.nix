@@ -18,7 +18,7 @@
 
     paseo-src = {
       # Automatically kept in sync with maci0/paseo-bun's `paseo` submodule via scripts/update-paseo-bun.sh
-      url = "github:maci0/paseo/7ce4f15e6363c73910dc8f6dbcf7999dc175b0f6";
+      url = "github:maci0/paseo/95812a9a8920fd3d6586a464519ab024b65e5864";
       flake = false;
     };
 
@@ -40,7 +40,7 @@
 
     gemini-desktop-src = {
       # Automatically kept in sync with latest xxnuo/gemini-desktop-linux GitHub Release via scripts/update-gemini-desktop.sh
-      url = "github:xxnuo/gemini-desktop-linux/v1.28.7-3";
+      url = "github:xxnuo/gemini-desktop-linux/v1.30.5-2";
       flake = false;
     };
 
