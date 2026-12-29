@@ -1,4 +1,4 @@
-# Repackaged official Enji Music md3e-niri (GPUI) Debian release (.deb) for x86_64-linux and aarch64-linux.
+# Repackaged official Enji Music Debian release (.deb) for x86_64-linux and aarch64-linux.
 {
   lib,
   stdenv,
@@ -6,25 +6,24 @@
   fetchurl,
   dpkg,
   autoPatchelfHook,
-  wrapGAppsHook3,
+  wrapGAppsHook4,
   makeWrapper,
+  adwaita-icon-theme,
   alsa-lib,
+  cairo,
+  gdk-pixbuf,
   glib,
   glib-networking,
+  graphene,
   gst_all_1,
-  gtk3,
+  gtk4,
   hicolor-icon-theme,
-  libglvnd,
+  libadwaita,
   libpulseaudio,
   libsoup_3,
-  libxkbcommon,
-  libx11,
-  libxcb,
-  openssl,
+  pango,
   shared-mime-info,
-  vulkan-loader,
-  wayland,
-  webkitgtk_4_1,
+  webkitgtk_6_0,
 }:
 let
   sourcesData = lib.importJSON ./sources.json;
@@ -33,20 +32,8 @@ let
     sourcesData.platforms.${stdenvNoCC.hostPlatform.system}
       or (throw "Unsupported system for enji: ${stdenvNoCC.hostPlatform.system}");
 
-  # GPUI (Wayland/Vulkan/X11/EGL + PulseAudio) and embedded WebView (GTK3 + WebKit2GTK 4.1)
-  # load these shared libraries via dlopen at runtime.
   runtimeLibraryPath = lib.makeLibraryPath [
-    vulkan-loader
-    wayland
-    libglvnd
-    libx11
     libpulseaudio
-    gtk3
-    webkitgtk_4_1
-    glib
-    libsoup_3
-    gst_all_1.gstreamer
-    gst_all_1.gst-plugins-base
   ];
 in
 stdenvNoCC.mkDerivation {
@@ -65,29 +52,33 @@ stdenvNoCC.mkDerivation {
   nativeBuildInputs = [
     dpkg
     autoPatchelfHook
-    wrapGAppsHook3
+    wrapGAppsHook4
     makeWrapper
   ];
 
   buildInputs = [
+    adwaita-icon-theme
     alsa-lib
+    cairo
+    gdk-pixbuf
     glib
     glib-networking
+    graphene
     gst_all_1.gst-libav
     gst_all_1.gst-plugins-bad
     gst_all_1.gst-plugins-base
     gst_all_1.gst-plugins-good
     gst_all_1.gst-plugins-ugly
     gst_all_1.gstreamer
-    gtk3
+    gtk4
     hicolor-icon-theme
-    libxkbcommon
+    libadwaita
+    libpulseaudio
     libsoup_3
-    openssl
+    pango
     shared-mime-info
     stdenv.cc.cc.lib
-    webkitgtk_4_1
-    libxcb
+    webkitgtk_6_0
   ];
 
   appendRunpaths = [ runtimeLibraryPath ];
@@ -117,13 +108,12 @@ stdenvNoCC.mkDerivation {
 
   # Wrap after autoPatchelf runs in fixupPhase so .enji-wrapped stays patched and
   # sits alongside resources/, icons/, skills/, and bin/enji.
-  # Main UI is GPUI with embedded Material Symbols fonts (no adwaita-icon-theme needed);
-  # gappsWrapperArgs provides GIO_EXTRA_MODULES / GST_PLUGIN_SYSTEM_PATH_1_0 for the WebKit2GTK 4.1 WebView.
   postFixup = ''
     wrapProgram "$out/opt/com.mcdfsteve.enji/enji" \
       "''${gappsWrapperArgs[@]}" \
       --prefix XDG_DATA_DIRS : "${
         lib.makeSearchPath "share" [
+          adwaita-icon-theme
           hicolor-icon-theme
           shared-mime-info
         ]
@@ -148,7 +138,7 @@ stdenvNoCC.mkDerivation {
   '';
 
   meta = {
-    description = "Lightweight native third-party NetEase Cloud Music client (md3e-niri GPUI Debian release)";
+    description = "Lightweight native third-party NetEase Cloud Music client (repackaged from official Debian release)";
     homepage = "https://github.com/MCDFsteve/Enji";
     license = lib.licenses.mit;
     sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];

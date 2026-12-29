@@ -2,13 +2,13 @@
 set -euo pipefail
 
 # Sync pkgs/enji/sources.json to the latest non-draft, non-prerelease GitHub Release
-# of MCDFsteve/Enji (linux-md3e-niri x64 & arm64 .deb artifacts).
+# of MCDFsteve/Enji (linux-gtk-gnome x64 & arm64 .deb artifacts).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 SOURCES_FILE="$REPO_DIR/pkgs/enji/sources.json"
 REPO="MCDFsteve/Enji"
-VARIANT="md3e-niri"
+VARIANT="gtk-gnome"
 
 FORCE="${1:-}"
 TMP_DIR="$(mktemp -d)"
