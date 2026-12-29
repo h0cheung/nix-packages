@@ -1,7 +1,7 @@
 {
-  "tag": "v1.30.5-2",
+  "tag": "v1.30.5-3",
   "pkgver": "1.30.5",
-  "pkgrel": "2",
+  "pkgrel": "3",
   "crxUrl": "https://dl.google.com/release2/Google%20DeepMind/ktdfpjeqmrdcwwbnewzxwhlj2y_1.30.5/-533dd80c-942a-4464-b6a9-2e59428d784e-_1.30.5_all_acnm3a6hicmcsshizv4uz4nnbfca.crx3",
   "crxSha256": "f0efcbf7da63d1a65e7fe7bee73f4ccfa7f05343ab8eded0bdd277319811bbac",
   "goVendorHash": "sha256-O80XZ0codOtVsjSf1QkcP60i3H75QUhuseuHXcZmF9I="
