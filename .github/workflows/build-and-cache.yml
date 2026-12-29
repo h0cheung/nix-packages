@@ -13,31 +13,13 @@ on:
         description: "Update flake inputs (nixpkgs, kait2en, nix-cachyos-kernel, bun, paseo-src) before building"
         type: boolean
         default: true
-  push:
-    branches: [main]
-    paths-ignore:
-      - "README.md"
-      - "AGENTS.md"
-      - "CLAUDE.md"
-      - ".editorconfig"
-      - ".github/copilot-instructions.md"
-      - ".github/PULL_REQUEST_TEMPLATE.md"
-  pull_request:
-    branches: [main]
-    paths-ignore:
-      - "README.md"
-      - "AGENTS.md"
-      - "CLAUDE.md"
-      - ".editorconfig"
-      - ".github/copilot-instructions.md"
-      - ".github/PULL_REQUEST_TEMPLATE.md"
 
 permissions:
   contents: write
 
 concurrency:
   group: build-and-cache-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 env:
   NIX_CACHE_URL: "https://nix.h0cheung.de"

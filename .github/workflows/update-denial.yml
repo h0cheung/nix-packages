@@ -2,6 +2,11 @@ name: Sync Denial Ecosystem Upstream
 
 on:
   workflow_call:
+    inputs:
+      update:
+        description: "Check and sync Denial Arch repositories (false on PR/push no-op verification)"
+        type: boolean
+        default: true
   workflow_dispatch:
 
 permissions:
@@ -26,9 +31,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.event_name == 'pull_request' && '' || 'main' }}
 
       - name: Run update-denial.sh
+        if: format('{0}', inputs.update) != 'false'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -37,6 +43,12 @@ jobs:
       - name: Detect manifest or module changes
         id: diff
         run: |
+          if [[ "${{ inputs.update }}" == "false" ]]; then
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "summary=skipped-no-update" >> "$GITHUB_OUTPUT"
+            echo "Skipping Denial upstream sync (update=false)."
+            exit 0
+          fi
           if git diff --quiet pkgs/denial/sources.json pkgs/denial/upstream-module.nix pkgs/denial-apps/sources.json pkgs/phonewave/sources.json; then
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
             echo "summary=no-changes" >> "$GITHUB_OUTPUT"

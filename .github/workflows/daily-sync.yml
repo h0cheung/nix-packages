@@ -1,4 +1,4 @@
-name: Daily Sync Orchestrator
+name: Daily Sync & CI
 
 on:
   schedule:
@@ -22,36 +22,58 @@ on:
         description: "Force re-prefetch ArmadaOS-Freedom even if commits match"
         type: boolean
         default: false
+  push:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "AGENTS.md"
+      - "CLAUDE.md"
+      - ".editorconfig"
+      - ".github/copilot-instructions.md"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "AGENTS.md"
+      - "CLAUDE.md"
+      - ".editorconfig"
+      - ".github/copilot-instructions.md"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
 
 permissions:
   contents: write
   pull-requests: write
 
 concurrency:
-  group: daily-sync
-  cancel-in-progress: false
+  # Serialize all main/schedule/manual runs under one group; isolate PR runs per PR.
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.ref) || 'daily-sync' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   sync-core:
     name: 1. Daily Build & Cache
-    if: github.event_name == 'schedule' || inputs.run_core
+    if: github.event_name != 'workflow_dispatch' || inputs.run_core
     uses: ./.github/workflows/build-and-cache.yml
     with:
-      update_inputs: true
+      update_inputs: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_core) }}
     secrets: inherit
 
   sync-armada:
     name: 2. Sync ArmadaOS-Freedom
     needs: [sync-core]
-    if: always() && !cancelled() && (github.event_name == 'schedule' || inputs.run_armada)
+    if: always() && !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.run_armada)
     uses: ./.github/workflows/update-armada-freedom.yml
     with:
+      update: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_armada) }}
       force: ${{ inputs.force_armada || false }}
     secrets: inherit
 
   sync-denial:
     name: 3. Sync Denial Ecosystem
     needs: [sync-core, sync-armada]
-    if: always() && !cancelled() && (github.event_name == 'schedule' || inputs.run_denial)
+    if: always() && !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.run_denial)
     uses: ./.github/workflows/update-denial.yml
+    with:
+      update: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_denial) }}
     secrets: inherit
