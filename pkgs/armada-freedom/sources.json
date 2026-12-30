@@ -10,9 +10,9 @@
   "armada": {
     "owner": "armada-os",
     "repo": "armada",
-    "rev": "681b46a142cd7ee9764d7cbc1bcd6e5ac3ca78bd",
-    "date": "2026-12-29",
-    "hash": "sha256-CdcFS1wL4rTkFeoy7ivfx4ni6ti+cuFpatNK9vHJW4s="
+    "rev": "c8e8a363d71391c64d6687cc5473d73d04927218",
+    "date": "2026-12-30",
+    "hash": "sha256-UT7EYy50TDSEFudji9BSh/l5P24IisQxsD7ZZvmlJT4="
   },
   "umtp-responder": {
     "owner": "viveris",
