@@ -3,43 +3,43 @@
   "packages": {
     "phonewave-gatekeeper": {
       "version": "2026.11.13.r2",
-      "file": "phonewave-gatekeeper-2026.11.13.r2-1-aarch64.pkg.tar.zst",
-      "hash": "sha256-V0mY70hXKuUfXpP3jumVQ3EfOM3Ip0bDSffNVL5GYzk="
+      "file": "phonewave-gatekeeper-2026.11.13.r2-2-aarch64.pkg.tar.zst",
+      "hash": "sha256-Pf28JS/dKPJofwWAUBXt5sr2IutdFqvIcPffM3zGA00="
     },
     "hapticd": {
       "version": "2026.12.28.r8",
-      "file": "hapticd-2026.12.28.r8-1-aarch64.pkg.tar.zst",
-      "hash": "sha256-f12bj25ONiZOMwt3dMTRbia4iGY7Zi8MA5KXRn+4DJg="
+      "file": "hapticd-2026.12.28.r8-2-aarch64.pkg.tar.zst",
+      "hash": "sha256-9Huktmpz5gdlKarp5UpP6TAeYCQUorAcHbhpb0pQ6pM="
     },
     "steinerd": {
       "version": "2026.12.26.r29",
-      "file": "steinerd-2026.12.26.r29-1-aarch64.pkg.tar.zst",
-      "hash": "sha256-R5RqwkK44oYduZLRTmWDSRCOwKaZQRJ/rIKNjfrKnak="
+      "file": "steinerd-2026.12.26.r29-2-aarch64.pkg.tar.zst",
+      "hash": "sha256-6L1Fhx3vAyndj8UfsXYK6I06NTm4o1coFuu8EWJxl/w="
     },
     "battery-stats": {
       "version": "2026.11.04.r2",
-      "file": "battery-stats-2026.11.04.r2-1-aarch64.pkg.tar.zst",
-      "hash": "sha256-DroybZi0NPOuGLVMMYGmYhkXYLi1N6q69G6LNQnHPtc="
+      "file": "battery-stats-2026.11.04.r2-2-aarch64.pkg.tar.zst",
+      "hash": "sha256-m+dMLQLYCfCmz7KnGjQH9fN82fnDqsqoLeLW5bG9Rog="
     },
     "screen-record": {
       "version": "2026.12.22.r6",
-      "file": "screen-record-2026.12.22.r6-1-aarch64.pkg.tar.zst",
-      "hash": "sha256-M+e7UhDp1JCkgvpRPL3mgd8IqFqcqsV6Qj5IFJmOJts="
+      "file": "screen-record-2026.12.22.r6-2-aarch64.pkg.tar.zst",
+      "hash": "sha256-GO0FrxLKK6Lb//osuyAT1C1vTOuONNF1FKw+SF45NKs="
     },
     "weatherd": {
       "version": "2026.12.10.r1",
-      "file": "weatherd-2026.12.10.r1-1-aarch64.pkg.tar.zst",
-      "hash": "sha256-JcOiOfISky7Ru39vVmHWs7S+0kCmoqfv7lcSwTQPv+Y="
+      "file": "weatherd-2026.12.10.r1-2-aarch64.pkg.tar.zst",
+      "hash": "sha256-lKUc1YBRAjRtgv/ssmuRnCYxaVbJaRzPfE9s7mR2mCM="
     },
     "phonewave-pushd": {
       "version": "2026.12.19.r2",
-      "file": "phonewave-pushd-2026.12.19.r2-1-aarch64.pkg.tar.zst",
-      "hash": "sha256-AjH/qd0q7OEsCVBZc5F3I7MtXKeAorKgFMCeUGF6tTA="
+      "file": "phonewave-pushd-2026.12.19.r2-2-aarch64.pkg.tar.zst",
+      "hash": "sha256-O8xjxdJD652rXFKFxtGnXNPwC1mRNtNun0lkF51SNC8="
     },
     "braun": {
-      "version": "2026.12.28.r36",
-      "file": "braun-2026.12.28.r36-1-aarch64.pkg.tar.zst",
-      "hash": "sha256-fo50ZqSToBqbOnjuTlxWMr2Nnxxw9T6NYP7XBePDwB4="
+      "version": "2026.12.29.r49",
+      "file": "braun-2026.12.29.r49-1-aarch64.pkg.tar.zst",
+      "hash": "sha256-gZ0ODy1T0rb+DAz6EpGecA4olYNQdRNbO9LR47f4CvE="
     },
     "aleph2": {
       "version": "2026.12.17.r4",

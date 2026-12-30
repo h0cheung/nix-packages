@@ -1,38 +1,38 @@
 {
-  "version": "0.7.12",
+  "version": "0.7.14",
   "platforms": {
     "x86_64-linux": {
       "denial": {
-        "file": "denial-0.7.12-1-x86_64.pkg.tar.zst",
-        "url": "https://packages.denialwm.org/arch/x86_64/denial-0.7.12-1-x86_64.pkg.tar.zst",
-        "hash": "sha256-mnt37qEI+LLeMmNJqucnzxq9KPF8o89pH+qaQdvkPU4="
+        "file": "denial-0.7.14-1-x86_64.pkg.tar.zst",
+        "url": "https://packages.denialwm.org/arch/x86_64/denial-0.7.14-1-x86_64.pkg.tar.zst",
+        "hash": "sha256-zR2XJd7qLaKBT/uFMB36TrEgDZWwEkhQz9aVA52JIOE="
       },
       "engine": {
-        "file": "denial-flutter-engine-1:0.7.12-1-x86_64.pkg.tar.zst",
-        "url": "https://packages.denialwm.org/arch/x86_64/denial-flutter-engine-1:0.7.12-1-x86_64.pkg.tar.zst",
-        "hash": "sha256-iuN+7U8z9WffN/58P0U5HlG4qr9UDHgTv/TxIPlq3Z0="
+        "file": "denial-flutter-engine-1:0.7.14-1-x86_64.pkg.tar.zst",
+        "url": "https://packages.denialwm.org/arch/x86_64/denial-flutter-engine-1:0.7.14-1-x86_64.pkg.tar.zst",
+        "hash": "sha256-Lp8FlXOqLQ797TCzhfXnFZK5d/M0PQWNzM8XEtt5wFw="
       },
       "pluginManager": {
-        "file": "denial-plugin-manager-0.7.12-1-x86_64.pkg.tar.zst",
-        "url": "https://packages.denialwm.org/arch/x86_64/denial-plugin-manager-0.7.12-1-x86_64.pkg.tar.zst",
-        "hash": "sha256-g22ihLd51S0tD3OcpijS9nq0tTNaoeoPYnPcTZaQ7lk="
+        "file": "denial-plugin-manager-0.7.14-1-x86_64.pkg.tar.zst",
+        "url": "https://packages.denialwm.org/arch/x86_64/denial-plugin-manager-0.7.14-1-x86_64.pkg.tar.zst",
+        "hash": "sha256-LvwbUwY2bkfwgIbuXozbKBKWyAsfZieTQ4ed8YMILGY="
       }
     },
     "aarch64-linux": {
       "denial": {
-        "file": "denial-0.7.12-1-aarch64.pkg.tar.zst",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.12-1-aarch64.pkg.tar.zst",
-        "hash": "sha256-A9iQLD2Q+oOSWNo1prCTvTsURc8s9njpTDcclZkZx8E="
+        "file": "denial-0.7.14-1-aarch64.pkg.tar.zst",
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-0.7.14-1-aarch64.pkg.tar.zst",
+        "hash": "sha256-zQj7DABEoCnndYazXcj97rQzXq7pSdF+UU2zLyu4eK0="
       },
       "engine": {
-        "file": "denial-flutter-engine-1:0.7.12-1-aarch64.pkg.tar.zst",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.12-1-aarch64.pkg.tar.zst",
-        "hash": "sha256-46zU9vyE+Nr9mPKKz0NN7NEMKSir6poawtTrOUiWV6s="
+        "file": "denial-flutter-engine-1:0.7.14-1-aarch64.pkg.tar.zst",
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-flutter-engine-1:0.7.14-1-aarch64.pkg.tar.zst",
+        "hash": "sha256-DDTTtspD8QgB7FiULeZr0nMJ5BTxvdUm7c4fEjsXv9E="
       },
       "pluginManager": {
-        "file": "denial-plugin-manager-0.7.12-1-aarch64.pkg.tar.zst",
-        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.12-1-aarch64.pkg.tar.zst",
-        "hash": "sha256-tHvY93Jw7nxl9nIH2NgBRIZFCHXexhvBVXy7RYmIcT8="
+        "file": "denial-plugin-manager-0.7.14-1-aarch64.pkg.tar.zst",
+        "url": "https://packages.denialwm.org/arch/aarch64/denial-plugin-manager-0.7.14-1-aarch64.pkg.tar.zst",
+        "hash": "sha256-xfRe2xAYlfT0Sh8oLxS8XkDAiUjBPg4/7XYSMJx7Bc0="
       }
     }
   }
