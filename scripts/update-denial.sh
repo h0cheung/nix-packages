@@ -31,13 +31,21 @@ curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 60 \
   "${BASE_URL}/phone/aarch64/denial-phone.db" -o "$TMP_DIR/phone-aarch64.db"
 
 DENIAL_VER="$(python3 - "$TMP_DIR" "$BASE_URL" "$DENIAL_SOURCES" "$APPS_SOURCES" "$PHONEWAVE_SOURCES" "$FORCE" << 'PY'
-import base64, json, os, sys, tarfile
+import base64, io, json, os, subprocess, sys, tarfile
 
 tmp_dir, base_url, denial_path, apps_path, phonewave_path, force = sys.argv[1:7]
 
+def _open_db(path: str) -> tarfile.TarFile:
+    with open(path, "rb") as raw:
+        magic = raw.read(4)
+    if magic == b"\x28\xb5\x2f\xfd":
+        data = subprocess.check_output(["zstd", "-dc", path])
+        return tarfile.open(fileobj=io.BytesIO(data), mode="r:")
+    return tarfile.open(path, mode="r:*")
+
 def parse_db(path: str) -> dict:
     pkgs = {}
-    with tarfile.open(path, mode="r:*") as tf:
+    with _open_db(path) as tf:
         for m in tf.getmembers():
             if not m.name.endswith("/desc"):
                 continue
