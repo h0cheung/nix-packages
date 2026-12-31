@@ -12,9 +12,9 @@
       "hash": "sha256-9Huktmpz5gdlKarp5UpP6TAeYCQUorAcHbhpb0pQ6pM="
     },
     "steinerd": {
-      "version": "2026.12.26.r29",
-      "file": "steinerd-2026.12.26.r29-2-aarch64.pkg.tar.zst",
-      "hash": "sha256-6L1Fhx3vAyndj8UfsXYK6I06NTm4o1coFuu8EWJxl/w="
+      "version": "2026.12.30.r30",
+      "file": "steinerd-2026.12.30.r30-2-aarch64.pkg.tar.zst",
+      "hash": "sha256-UYQvt2mK/H2w9m8NmsjuDm4UYfGyhb067Q8KlwyMlBk="
     },
     "battery-stats": {
       "version": "2026.11.04.r2",
@@ -22,9 +22,9 @@
       "hash": "sha256-m+dMLQLYCfCmz7KnGjQH9fN82fnDqsqoLeLW5bG9Rog="
     },
     "screen-record": {
-      "version": "2026.12.22.r6",
-      "file": "screen-record-2026.12.22.r6-2-aarch64.pkg.tar.zst",
-      "hash": "sha256-GO0FrxLKK6Lb//osuyAT1C1vTOuONNF1FKw+SF45NKs="
+      "version": "2026.12.30.r7",
+      "file": "screen-record-2026.12.30.r7-2-aarch64.pkg.tar.zst",
+      "hash": "sha256-0KEEICX50BBx3lyoBjeJdJHfbOYuKXEhX8n8rxYcfdM="
     },
     "weatherd": {
       "version": "2026.12.10.r1",
@@ -37,9 +37,9 @@
       "hash": "sha256-O8xjxdJD652rXFKFxtGnXNPwC1mRNtNun0lkF51SNC8="
     },
     "braun": {
-      "version": "2026.12.29.r49",
-      "file": "braun-2026.12.29.r49-1-aarch64.pkg.tar.zst",
-      "hash": "sha256-gZ0ODy1T0rb+DAz6EpGecA4olYNQdRNbO9LR47f4CvE="
+      "version": "2026.12.30.r50",
+      "file": "braun-2026.12.30.r50-2-aarch64.pkg.tar.zst",
+      "hash": "sha256-QXHPgC/YvOAOtKDSma7aO73Chh+CkhwB/tPv17Q2IRo="
     },
     "aleph2": {
       "version": "2026.12.17.r4",
