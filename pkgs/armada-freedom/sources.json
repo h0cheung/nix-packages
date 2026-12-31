@@ -10,9 +10,9 @@
   "armada": {
     "owner": "armada-os",
     "repo": "armada",
-    "rev": "c8e8a363d71391c64d6687cc5473d73d04927218",
-    "date": "2026-12-30",
-    "hash": "sha256-UT7EYy50TDSEFudji9BSh/l5P24IisQxsD7ZZvmlJT4="
+    "rev": "a70d4c104d0c31fd2eaf0c43d80497fb7a4b9fee",
+    "date": "2026-12-31",
+    "hash": "sha256-gEa/k4nmWvqCH2lGMhKJKSytwdvqXN68OBzMKehvc28="
   },
   "umtp-responder": {
     "owner": "viveris",
@@ -85,7 +85,7 @@
     },
     "armada-powerd-upstream-src": {
       "source": "armada",
-      "rev": "4258fd093544984735d4a701961c747a4ba2d005",
+      "rev": "a70d4c104d0c31fd2eaf0c43d80497fb7a4b9fee",
       "paths": [
         "/system_files/usr/libexec/armada/armada-powerd",
         "/system_files/usr/lib/armada/armada_fan.py",
@@ -95,7 +95,7 @@
         "/system_files/usr/share/dbus-1/system.d/org.armada.Power.conf",
         "/system_files/usr/share/dbus-1/system.d/org.freedesktop.UPower.PowerProfiles.conf"
       ],
-      "hash": "sha256-phAdhFl71pe47QoOtKID9A09OYKYqmUkU5yFtTpMF0U="
+      "hash": "sha256-XkflFy8N8SoAyAHCWn4BwYZAKgBVmue/IDnJEJ2yzFc="
     },
     "kshim-armadaos-freedom-src": {
       "source": "armadaos-freedom",
