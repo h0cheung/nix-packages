@@ -40,7 +40,7 @@
 
     gemini-desktop-src = {
       # Automatically kept in sync with latest xxnuo/gemini-desktop-linux GitHub Release via scripts/update-gemini-desktop.sh
-      url = "github:xxnuo/gemini-desktop-linux/v1.30.5-3";
+      url = "github:xxnuo/gemini-desktop-linux/v1.31.1-1";
       flake = false;
     };
 

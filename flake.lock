@@ -89,16 +89,16 @@
     "gemini-desktop-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1798541133,
-        "narHash": "sha256-GOTa3I/SnO2w/+noTCgJmzwWhfV1Mzp80/Xjvp0X8S4=",
+        "lastModified": 1798688390,
+        "narHash": "sha256-FBNfTQ78R59AAX7Ok17w6nOsRk7qmwXt4H6LACw7T8k=",
         "owner": "xxnuo",
         "repo": "gemini-desktop-linux",
-        "rev": "1fbed6b8c87fc607c0a0b799fdcbc1318303d008",
+        "rev": "fba5fbb70c86ca1450187474c6e5eedb85f90509",
         "type": "github"
       },
       "original": {
         "owner": "xxnuo",
-        "ref": "v1.30.5-3",
+        "ref": "v1.31.1-1",
         "repo": "gemini-desktop-linux",
         "type": "github"
       }
@@ -263,11 +263,11 @@
     },
     "nixpkgs_2": {
       "locked": {
-        "lastModified": 1798465808,
-        "narHash": "sha256-5MIUMnEVzI7fB5zVYtp7fVQCyDzDlwexov826oEZs/E=",
+        "lastModified": 1798585937,
+        "narHash": "sha256-cFFBlN1oB3vUYCTO5xXnLITRXejvLt/Nu7qx63hJFRs=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "c4761e97a7a1219b83355ea42658cecc5f6d9b40",
+        "rev": "0a961f2ba865a8881a7689536f72d7a37a9b0c9b",
         "type": "github"
       },
       "original": {
