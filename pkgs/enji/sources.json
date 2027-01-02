@@ -1,13 +1,13 @@
 {
-  "version": "0.8.1",
+  "version": "0.8.2",
   "platforms": {
     "x86_64-linux": {
-      "url": "https://github.com/MCDFsteve/Enji/releases/download/v0.8.1/Enji-0.8.1-linux-gtk-gnome-x64.deb",
-      "hash": "sha256-z12vqgoCSx6hGVfkyUlwnuUqfNxp498jNWf1JJE5/RU="
+      "url": "https://github.com/MCDFsteve/Enji/releases/download/v0.8.2/Enji-0.8.2-linux-gtk-gnome-x64.deb",
+      "hash": "sha256-YvgdKnzOJpeuwAWAd5BPPlMYZocsU3AXpn1ppRpOX4k="
     },
     "aarch64-linux": {
-      "url": "https://github.com/MCDFsteve/Enji/releases/download/v0.8.1/Enji-0.8.1-linux-gtk-gnome-arm64.deb",
-      "hash": "sha256-icNrt51j/hACG66yZkjv+6AJuMMLpH9VkEuKjeI/GQg="
+      "url": "https://github.com/MCDFsteve/Enji/releases/download/v0.8.2/Enji-0.8.2-linux-gtk-gnome-arm64.deb",
+      "hash": "sha256-WWP9qmPcsdTwgTKH9RgfY6+o5p5X/TpldwSQhoQ1RXs="
     }
   }
 }
