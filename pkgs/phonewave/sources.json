@@ -37,9 +37,9 @@
       "hash": "sha256-O8xjxdJD652rXFKFxtGnXNPwC1mRNtNun0lkF51SNC8="
     },
     "braun": {
-      "version": "2026.12.30.r50",
-      "file": "braun-2026.12.30.r50-2-aarch64.pkg.tar.zst",
-      "hash": "sha256-QXHPgC/YvOAOtKDSma7aO73Chh+CkhwB/tPv17Q2IRo="
+      "version": "2027.01.01.r55",
+      "file": "braun-2027.01.01.r55-2-aarch64.pkg.tar.zst",
+      "hash": "sha256-lm+nafqzRFdgMbOMcrIoXDbrLgVtlBLyTu+so7sog+A="
     },
     "aleph2": {
       "version": "2026.12.17.r4",

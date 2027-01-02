@@ -1,34 +1,34 @@
 {
   "repository": "https://packages.denialwm.org/phone/aarch64",
-  "version": "2026.12.30.r407",
+  "version": "2027.01.01.r410",
   "packages": {
     "denial-app-calculator": {
-      "file": "denial-app-calculator-2026.12.30.r407-1-aarch64.pkg.tar.zst",
-      "hash": "sha256-d8l0CDFAyp7aInPZ5JP0+y02Z8+dO5mMOlI1ENkU/T0="
+      "file": "denial-app-calculator-2027.01.01.r410-1-aarch64.pkg.tar.zst",
+      "hash": "sha256-qYVUHH7iStiFAV95wG+M/g24lRhPT9nRbYPCM75xCJw="
     },
     "denial-app-camera": {
-      "file": "denial-app-camera-2026.12.30.r407-1-aarch64.pkg.tar.zst",
-      "hash": "sha256-9O+e1AknU0HXVk55NtW8h9DqhpvaoRLRzItEN1ajmZg="
+      "file": "denial-app-camera-2027.01.01.r410-1-aarch64.pkg.tar.zst",
+      "hash": "sha256-+/kLtCXHFO1mJeOnMdP9YkJPmhSTMR1ZMz7HNDd7IUk="
     },
     "denial-app-clock": {
-      "file": "denial-app-clock-2026.12.30.r407-1-aarch64.pkg.tar.zst",
-      "hash": "sha256-cLXhDZzZPdMaOMjqcodielGqKgnB+jDc8/b5/2xGqnw="
+      "file": "denial-app-clock-2027.01.01.r410-1-aarch64.pkg.tar.zst",
+      "hash": "sha256-IdX3Xhlp/Khig08voWuN1s6qYx4iROlMY2AK6O80RpA="
     },
     "denial-app-files": {
-      "file": "denial-app-files-2026.12.30.r407-1-aarch64.pkg.tar.zst",
-      "hash": "sha256-nW/T1bci65a12C7SbmO4de9Xb7rLjDH6QXu9dc5Olvk="
+      "file": "denial-app-files-2027.01.01.r410-1-aarch64.pkg.tar.zst",
+      "hash": "sha256-nbAYWBtlcH4PrfPPOpEb4XYas4qhm8y8MQ27/Tbpzok="
     },
     "denial-app-gallery": {
-      "file": "denial-app-gallery-2026.12.30.r407-1-aarch64.pkg.tar.zst",
-      "hash": "sha256-PzzQt2yt6dDUU3Or3+wegKoMQ3/p7OjVgtmMxP+yvLY="
+      "file": "denial-app-gallery-2027.01.01.r410-1-aarch64.pkg.tar.zst",
+      "hash": "sha256-Jb+1C48jaPGWDJFvOujYATJSa9YTFMl/XXh4B56LYYE="
     },
     "denial-app-phone": {
-      "file": "denial-app-phone-2026.12.30.r407-1-aarch64.pkg.tar.zst",
-      "hash": "sha256-86fhw0uoQHUKVIaMTG0c0EZiCGnfQ+Aaij8yeJmAFIA="
+      "file": "denial-app-phone-2027.01.01.r410-1-aarch64.pkg.tar.zst",
+      "hash": "sha256-eVwtKFogwEVYng7fWGP7HMb/UA06FIQippfAmZxPdSs="
     },
     "denial-app-sensors": {
-      "file": "denial-app-sensors-2026.12.30.r407-1-aarch64.pkg.tar.zst",
-      "hash": "sha256-AA2nI7LQVXpo3VFb3pQa5CrYAp4WP69G106F1GqHb0s="
+      "file": "denial-app-sensors-2027.01.01.r410-1-aarch64.pkg.tar.zst",
+      "hash": "sha256-mlj4upMuaM2Q1QjSfpPIB0HUDyZkpXoe80IFkh4/xqo="
     }
   }
 }
